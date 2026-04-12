@@ -7,17 +7,35 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import require_roles
 from app.db.session import get_db
+from app.models.course import ContentStatus, Course
 from app.models.group import Group
 from app.models.user import User, UserRole
 from app.schemas.group import (
+    GroupProgressSummaryResponse,
+    GroupAssignCourseRequest,
     GroupCreateRequest,
+    GroupStudentCourseProgressResponse,
+    GroupStudentProgressResponse,
     GroupJoinRequest,
     GroupWithMembersResponse,
     StudentGroupInfoResponse,
     TeacherGroupResponse,
 )
+from app.services.gamification import calculate_course_unit_progress
 
 router = APIRouter(prefix="/groups", tags=["groups"])
+
+
+def _serialize_teacher_group(group: Group, db: Session) -> TeacherGroupResponse:
+    assigned_course = db.get(Course, group.assigned_course_id) if group.assigned_course_id else None
+    return TeacherGroupResponse(
+        id=group.id,
+        name=group.name,
+        join_code=group.join_code,
+        assigned_course_id=group.assigned_course_id,
+        assigned_course_title=assigned_course.title if assigned_course else None,
+        assigned_course_banner_url=assigned_course.banner_url if assigned_course else None,
+    )
 
 
 def generate_join_code(db: Session, length: int = 8) -> str:
@@ -47,7 +65,7 @@ def create_group(
     db.commit()
     db.refresh(group)
 
-    return TeacherGroupResponse.model_validate(group)
+    return _serialize_teacher_group(group, db)
 
 
 @router.get("/teacher", response_model=list[TeacherGroupResponse])
@@ -56,7 +74,32 @@ def get_teacher_groups(
     db: Session = Depends(get_db),
 ) -> list[TeacherGroupResponse]:
     groups = db.scalars(select(Group).where(Group.teacher_id == teacher.id).order_by(Group.id.desc())).all()
-    return [TeacherGroupResponse.model_validate(group) for group in groups]
+    return [_serialize_teacher_group(group, db) for group in groups]
+
+
+@router.patch("/teacher/{group_id}/assign-course", response_model=TeacherGroupResponse)
+def assign_course_to_group(
+    group_id: int,
+    payload: GroupAssignCourseRequest,
+    teacher: User = Depends(require_roles(UserRole.TEACHER)),
+    db: Session = Depends(get_db),
+) -> TeacherGroupResponse:
+    group = db.scalar(select(Group).where(Group.id == group_id, Group.teacher_id == teacher.id))
+    if group is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
+
+    if payload.course_id is None:
+        group.assigned_course_id = None
+    else:
+        course = db.scalar(select(Course).where(Course.id == payload.course_id, Course.author_id == teacher.id))
+        if course is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
+        group.assigned_course_id = course.id
+
+    db.add(group)
+    db.commit()
+    db.refresh(group)
+    return _serialize_teacher_group(group, db)
 
 
 @router.get("/teacher/{group_id}/members", response_model=GroupWithMembersResponse)
@@ -102,7 +145,7 @@ def join_group(
     db.add(student)
     db.commit()
 
-    return TeacherGroupResponse.model_validate(group)
+    return _serialize_teacher_group(group, db)
 
 
 @router.get("/student", response_model=StudentGroupInfoResponse)
@@ -117,4 +160,78 @@ def get_student_group(
     if group is None:
         return StudentGroupInfoResponse(group=None)
 
-    return StudentGroupInfoResponse(group=TeacherGroupResponse.model_validate(group))
+    return StudentGroupInfoResponse(group=_serialize_teacher_group(group, db))
+
+
+@router.get("/teacher/{group_id}/progress", response_model=GroupProgressSummaryResponse)
+def get_group_progress(
+    group_id: int,
+    teacher: User = Depends(require_roles(UserRole.TEACHER)),
+    db: Session = Depends(get_db),
+) -> GroupProgressSummaryResponse:
+    group = db.scalar(select(Group).where(Group.id == group_id, Group.teacher_id == teacher.id))
+    if group is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
+
+    students = list(
+        db.scalars(
+            select(User).where(User.group_id == group.id, User.role == UserRole.STUDENT).order_by(User.id.asc())
+        ).all()
+    )
+
+    published_courses: list[Course] = []
+    if group.assigned_course_id is not None:
+        assigned = db.scalar(
+            select(Course).where(
+                Course.id == group.assigned_course_id,
+                Course.author_id == teacher.id,
+                Course.status == ContentStatus.PUBLISHED,
+            )
+        )
+        if assigned is not None:
+            published_courses = [assigned]
+
+    student_rows: list[GroupStudentProgressResponse] = []
+    total_avg = 0
+    for student in students:
+        course_rows: list[GroupStudentCourseProgressResponse] = []
+        student_sum = 0
+
+        for course in published_courses:
+            completed_units_count, total_units_count, progress_percent = calculate_course_unit_progress(
+                db=db,
+                user_id=student.id,
+                course_id=course.id,
+            )
+
+            course_rows.append(
+                GroupStudentCourseProgressResponse(
+                    course_id=course.id,
+                    course_title=course.title,
+                    progress_percent=progress_percent,
+                    completed_lessons_count=completed_units_count,
+                    total_lessons_count=total_units_count,
+                )
+            )
+            student_sum += progress_percent
+
+        average = int(student_sum / len(course_rows)) if course_rows else 0
+        total_avg += average
+        student_rows.append(
+            GroupStudentProgressResponse(
+                student_id=student.id,
+                student_email=student.email,
+                student_name=student.full_name,
+                average_progress_percent=average,
+                courses=course_rows,
+            )
+        )
+
+    group_avg = int(total_avg / len(student_rows)) if student_rows else 0
+    return GroupProgressSummaryResponse(
+        group_id=group.id,
+        group_name=group.name,
+        students_count=len(student_rows),
+        group_average_progress_percent=group_avg,
+        students=student_rows,
+    )

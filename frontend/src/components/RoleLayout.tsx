@@ -25,14 +25,21 @@ export default function RoleLayout({ title, children }: { title: string; childre
                 className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 to={dashboardPathByRole(user.role)}
               >
-                Кабинет
+                {user.role === "student" ? "Мой курс" : "Кабинет"}
               </Link>
               <Link className="rounded-lg border border-slate-300 px-3 py-2 text-sm" to="/profile">
                 Мой профиль
               </Link>
-              <Link className="rounded-lg border border-slate-300 px-3 py-2 text-sm" to="/courses">
-                Курсы
-              </Link>
+              {user.role !== "student" ? (
+                <Link className="rounded-lg border border-slate-300 px-3 py-2 text-sm" to="/courses">
+                  Курсы
+                </Link>
+              ) : null}
+              {user.role === "teacher" ? (
+                <Link className="rounded-lg border border-slate-300 px-3 py-2 text-sm" to="/teacher/submissions">
+                  Проверка работ
+                </Link>
+              ) : null}
               <button
                 type="button"
                 onClick={logout}

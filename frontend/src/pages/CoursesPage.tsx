@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 
 import RoleLayout from "../components/RoleLayout";
 import { useAuth } from "../context/AuthContext";
-import { apiFetch } from "../lib/api";
+import { apiFetch, resolveApiAssetUrl } from "../lib/api";
 import type { ContentStatus, Course, CourseModule, CourseStructure, Lesson } from "../types/course";
 
 const STATUS_OPTIONS: Array<{ label: string; value: ContentStatus }> = [
@@ -11,12 +11,35 @@ const STATUS_OPTIONS: Array<{ label: string; value: ContentStatus }> = [
   { label: "Опубликован", value: "published" },
 ];
 
+function LessonStepStars({ total = 0, completed = 0 }: { total?: number | null; completed?: number | null }) {
+  const totalSteps = Math.max(0, total ?? 0);
+  const completedSteps = Math.max(0, Math.min(completed ?? 0, totalSteps));
+
+  if (totalSteps === 0) {
+    return <span className="text-xs text-slate-500">Шагов пока нет</span>;
+  }
+
+  return (
+    <div className="flex flex-wrap gap-1" aria-label={`Пройдено шагов: ${completedSteps} из ${totalSteps}`}>
+      {Array.from({ length: totalSteps }).map((_, index) => (
+        <span key={`lesson-star-${index}`} className={index < completedSteps ? "text-yellow-400" : "text-slate-300"}>
+          ★
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export default function CoursesPage() {
   const { token, user } = useAuth();
 
   const [courses, setCourses] = useState<Course[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState<number | null>(null);
   const [selectedCourse, setSelectedCourse] = useState<CourseStructure | null>(null);
+  const [courseStructures, setCourseStructures] = useState<Record<number, CourseStructure>>({});
+  const [expandedCourses, setExpandedCourses] = useState<Record<number, boolean>>({});
+  const [expandedModules, setExpandedModules] = useState<Record<number, boolean>>({});
+  const [expandedLessons, setExpandedLessons] = useState<Record<number, boolean>>({});
 
   const [courseTitle, setCourseTitle] = useState("");
   const [courseDescription, setCourseDescription] = useState("");
@@ -47,6 +70,7 @@ export default function CoursesPage() {
       headers: authHeader,
     });
 
+    setCourseStructures((prev) => ({ ...prev, [courseId]: structure }));
     setSelectedCourse(structure);
     setCourseTitle(structure.title);
     setCourseDescription(structure.description ?? "");
@@ -64,6 +88,12 @@ export default function CoursesPage() {
     setCourses(list);
 
     if (list.length === 0) {
+      setSelectedCourseId(null);
+      setSelectedCourse(null);
+      return;
+    }
+
+    if (!isTeacher) {
       setSelectedCourseId(null);
       setSelectedCourse(null);
       return;
@@ -209,10 +239,29 @@ export default function CoursesPage() {
     }
 
     try {
-      await loadCourse(courseId);
+      if (isTeacher) {
+        await loadCourse(courseId);
+        return;
+      }
+      const nextExpanded = !(expandedCourses[courseId] ?? false);
+      setExpandedCourses((prev) => ({ ...prev, [courseId]: nextExpanded }));
+      if (nextExpanded && !courseStructures[courseId]) {
+        const structure = await apiFetch<CourseStructure>(`/courses/${courseId}`, {
+          headers: authHeader,
+        });
+        setCourseStructures((prev) => ({ ...prev, [courseId]: structure }));
+      }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Ошибка загрузки курса");
     }
+  };
+
+  const toggleModule = (moduleId: number) => {
+    setExpandedModules((prev) => ({ ...prev, [moduleId]: !(prev[moduleId] ?? true) }));
+  };
+
+  const toggleLesson = (lessonId: number) => {
+    setExpandedLessons((prev) => ({ ...prev, [lessonId]: !(prev[lessonId] ?? true) }));
   };
 
   if (!user) {
@@ -228,7 +277,9 @@ export default function CoursesPage() {
           <section className="space-y-2">
             <h2 className="text-base font-semibold">Список курсов</h2>
             {courses.length === 0 ? (
-              <p className="text-sm text-slate-700">Курсов пока нет.</p>
+              <p className="text-sm text-slate-700">
+                {isTeacher ? "Курсов пока нет." : "Курсы пока не назначены вашей группе."}
+              </p>
             ) : (
               <ul className="space-y-2">
                 {courses.map((course) => (
@@ -239,10 +290,34 @@ export default function CoursesPage() {
                       className="w-full text-left"
                     >
                       <p className="font-medium">{course.title}</p>
-                      <p className="text-sm text-slate-600">
-                        Статус: {course.status === "published" ? "Опубликован" : "Черновик"}
-                      </p>
+                      {resolveApiAssetUrl(course.banner_url) ? (
+                        <img
+                          src={resolveApiAssetUrl(course.banner_url) as string}
+                          alt={`Баннер курса ${course.title}`}
+                          className="mt-2 h-28 w-full rounded-lg object-cover"
+                        />
+                      ) : null}
+                      {isTeacher ? (
+                        <p className="text-sm text-slate-600">
+                          Статус: {course.status === "published" ? "Опубликован" : "Черновик"}
+                        </p>
+                      ) : null}
                     </button>
+                    {!isTeacher && (expandedCourses[course.id] ?? false) ? (
+                      <div className="mt-3 rounded-lg bg-slate-50 p-3">
+                        {courseStructures[course.id] ? (
+                          <StudentCourseStructure
+                            course={courseStructures[course.id]}
+                            expandedModules={expandedModules}
+                            expandedLessons={expandedLessons}
+                            onToggleModule={toggleModule}
+                            onToggleLesson={toggleLesson}
+                          />
+                        ) : (
+                          <p className="text-sm text-slate-600">Загрузка структуры курса...</p>
+                        )}
+                      </div>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -296,7 +371,7 @@ export default function CoursesPage() {
             </section>
           ) : null}
 
-          {selectedCourse ? (
+          {selectedCourse && isTeacher ? (
             <section className="space-y-4 border-t border-slate-200 pt-4">
               <h2 className="text-base font-semibold">Структура курса: {selectedCourse.title}</h2>
 
@@ -353,6 +428,19 @@ export default function CoursesPage() {
                   {selectedCourse.modules.map((module) => (
                     <li key={module.id} className="space-y-3 rounded-lg border border-slate-200 p-3">
                       {isTeacher ? (
+                        <button
+                          type="button"
+                          onClick={() => toggleModule(module.id)}
+                          className="flex w-full items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-left text-sm font-medium"
+                        >
+                          <span>{module.order}. {module.title}</span>
+                          <span>{(expandedModules[module.id] ?? true) ? "▲" : "▼"}</span>
+                        </button>
+                      ) : null}
+
+                      {isTeacher && !(expandedModules[module.id] ?? true) ? null : (
+                        <>
+                      {isTeacher ? (
                         <ModuleEditor
                           token={token}
                           courseId={selectedCourse.id}
@@ -369,16 +457,7 @@ export default function CoursesPage() {
                           }}
                           onError={(nextMessage) => setMessage(nextMessage)}
                         />
-                      ) : (
-                        <div>
-                          <p className="font-medium">
-                            {module.order}. {module.title}
-                          </p>
-                          <p className="text-sm text-slate-600">
-                            Статус: {module.status === "published" ? "Опубликован" : "Черновик"}
-                          </p>
-                        </div>
-                      )}
+                      ) : null}
 
                       {module.lessons.length === 0 ? (
                         <p className="text-sm text-slate-700">В модуле пока нет уроков.</p>
@@ -387,32 +466,58 @@ export default function CoursesPage() {
                           {module.lessons.map((lesson) => (
                             <li key={lesson.id} className="rounded-lg border border-slate-100 p-2">
                               {isTeacher ? (
-                                <LessonEditor
-                                  token={token}
-                                  courseId={selectedCourse.id}
-                                  moduleId={module.id}
-                                  lesson={lesson}
-                                  onSaved={async () => {
-                                    await loadCourse(selectedCourse.id);
-                                    setMessage("Урок обновлён.");
-                                  }}
-                                  onDeleted={async () => {
-                                    await loadCourse(selectedCourse.id);
-                                    setMessage("Урок удалён.");
-                                  }}
-                                  onError={(nextMessage) => setMessage(nextMessage)}
-                                />
+                                <div className="space-y-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleLesson(lesson.id)}
+                                    className="flex w-full items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-left text-sm font-medium"
+                                  >
+                                    <span>{lesson.order}. {lesson.title}</span>
+                                    <span>{(expandedLessons[lesson.id] ?? true) ? "▲" : "▼"}</span>
+                                  </button>
+                                  {(expandedLessons[lesson.id] ?? true) ? (
+                                    <LessonEditor
+                                      token={token}
+                                      courseId={selectedCourse.id}
+                                      moduleId={module.id}
+                                      lesson={lesson}
+                                      onSaved={async () => {
+                                        await loadCourse(selectedCourse.id);
+                                        setMessage("Урок обновлён.");
+                                      }}
+                                      onDeleted={async () => {
+                                        await loadCourse(selectedCourse.id);
+                                        setMessage("Урок удалён.");
+                                      }}
+                                      onError={(nextMessage) => setMessage(nextMessage)}
+                                    />
+                                  ) : null}
+                                </div>
                               ) : (
                                 <div className="space-y-2">
-                                  <p className="text-sm">
-                                    {lesson.order}. {lesson.title} ({lesson.status})
-                                  </p>
-                                  <Link
-                                    to={`/lessons/${lesson.id}`}
-                                    className="inline-flex rounded-lg border border-slate-300 px-3 py-1 text-xs"
+                                  <p
+                                    className={`text-sm ${
+                                      lesson.is_completed ? "rounded bg-emerald-100 px-2 py-1 text-emerald-900" : ""
+                                    }`}
                                   >
-                                    Открыть урок
-                                  </Link>
+                                    {lesson.order}. {lesson.title}
+                                  </p>
+                                  <p className="text-xs text-slate-600">
+                                    Прогресс урока: {lesson.progress_percent ?? 0}% · Шаги: {lesson.completed_steps_count ?? 0}/
+                                    {lesson.total_steps ?? 0} ★
+                                  </p>
+                                  {lesson.is_unlocked ? (
+                                    <Link
+                                      to={`/lessons/${lesson.id}`}
+                                      className="inline-flex rounded-lg border border-slate-300 px-3 py-1 text-xs"
+                                    >
+                                      Открыть урок
+                                    </Link>
+                                  ) : (
+                                    <span className="inline-flex rounded-lg border border-slate-200 bg-slate-100 px-3 py-1 text-xs text-slate-500">
+                                      Урок закрыт
+                                    </span>
+                                  )}
                                 </div>
                               )}
                             </li>
@@ -445,6 +550,8 @@ export default function CoursesPage() {
                           </div>
                         </div>
                       ) : null}
+                        </>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -588,6 +695,101 @@ function ModuleEditor({
         </button>
       </div>
     </form>
+  );
+}
+
+function StudentCourseStructure({
+  course,
+  expandedModules,
+  expandedLessons,
+  onToggleModule,
+  onToggleLesson,
+}: {
+  course: CourseStructure;
+  expandedModules: Record<number, boolean>;
+  expandedLessons: Record<number, boolean>;
+  onToggleModule: (moduleId: number) => void;
+  onToggleLesson: (lessonId: number) => void;
+}) {
+  const isModuleCompleted = (module: CourseModule): boolean =>
+    module.lessons.length > 0 && module.lessons.every((lesson) => lesson.is_completed);
+
+  return (
+    <div className="space-y-3">
+      {course.modules.length === 0 ? (
+        <p className="text-sm text-slate-700">Модулей пока нет.</p>
+      ) : (
+        <ul className="space-y-2">
+          {course.modules.map((module) => (
+            <li
+              key={module.id}
+              className={`rounded-lg border p-2 ${
+                isModuleCompleted(module) ? "border-emerald-200 bg-emerald-50" : "border-slate-200 bg-white"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => onToggleModule(module.id)}
+                className="flex w-full items-center justify-between rounded px-2 py-1 text-left text-sm font-medium"
+              >
+                <span className="flex items-center gap-2">
+                  <span>{module.order}. {module.title}</span>
+                  {isModuleCompleted(module) ? <span className="text-emerald-700">✓</span> : null}
+                </span>
+                <span>{(expandedModules[module.id] ?? true) ? "▲" : "▼"}</span>
+              </button>
+              {(expandedModules[module.id] ?? true) ? (
+                module.lessons.length === 0 ? (
+                  <p className="px-2 py-1 text-xs text-slate-600">Уроков пока нет.</p>
+                ) : (
+                  <ul className="space-y-1 px-2 pb-1 pt-2">
+                    {module.lessons.map((lesson) => (
+                      <li
+                        key={lesson.id}
+                        className={`rounded border p-2 ${
+                          lesson.is_unlocked
+                            ? lesson.is_completed
+                              ? "border-emerald-200 bg-emerald-100"
+                              : "border-slate-100 bg-white"
+                            : "border-slate-200 bg-slate-100 text-slate-500"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onToggleLesson(lesson.id)}
+                          className="flex w-full items-center justify-between text-left text-sm font-medium"
+                        >
+                          <span className="flex items-center gap-2">
+                            <span>{lesson.order}. {lesson.title}</span>
+                            {lesson.is_completed ? <span className="text-emerald-700">✓</span> : null}
+                          </span>
+                          <span>{(expandedLessons[lesson.id] ?? true) ? "▲" : "▼"}</span>
+                        </button>
+                        {(expandedLessons[lesson.id] ?? true) ? (
+                          <div className="mt-1 space-y-1 text-xs text-slate-700">
+                            <LessonStepStars
+                              completed={lesson.completed_steps_count}
+                              total={lesson.total_steps}
+                            />
+                            {lesson.is_unlocked ? (
+                              <Link to={`/lessons/${lesson.id}`} className="inline-block rounded border border-slate-300 px-2 py-1">
+                                Открыть урок
+                              </Link>
+                            ) : (
+                              <p className="text-slate-500">Урок пока закрыт</p>
+                            )}
+                          </div>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                )
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

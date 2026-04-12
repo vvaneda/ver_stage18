@@ -7,7 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 
 if TYPE_CHECKING:
-    from app.models.course import Course, LessonProgress
+    from app.models.course import Course, CourseProgress, LessonProgress, TaskProgress
     from app.models.group import Group
 
 
@@ -37,6 +37,7 @@ class User(Base):
     student_grade: Mapped[int | None] = mapped_column(Integer, nullable=True)
     teacher_subject: Mapped[str | None] = mapped_column(String(255), nullable=True)
     admin_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    xp_total: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
     group_id: Mapped[int | None] = mapped_column(
         ForeignKey("groups.id", ondelete="SET NULL"),
@@ -62,6 +63,14 @@ class User(Base):
         "LessonProgress",
         back_populates="student",
         foreign_keys="LessonProgress.student_id",
+    )
+    task_progresses: Mapped[list["TaskProgress"]] = relationship(
+        "TaskProgress",
+        foreign_keys="TaskProgress.student_id",
+    )
+    course_progresses: Mapped[list["CourseProgress"]] = relationship(
+        "CourseProgress",
+        foreign_keys="CourseProgress.student_id",
     )
     student_group: Mapped["Group | None"] = relationship(
         "Group",

@@ -12,6 +12,7 @@ import ProfilePage from "./pages/ProfilePage";
 import RegisterPage from "./pages/RegisterPage";
 import StudentDashboardPage from "./pages/StudentDashboardPage";
 import TeacherDashboardPage from "./pages/TeacherDashboardPage";
+import TeacherSubmissionsPage from "./pages/TeacherSubmissionsPage";
 
 function PublicOnly({ children }: { children: JSX.Element }) {
   const { user, initializing } = useAuth();
@@ -93,6 +94,14 @@ function AppRoutes() {
       />
 
       <Route
+        path="/teacher/submissions"
+        element={
+          <ProtectedRoute roles={["teacher"]}>
+            <TeacherSubmissionsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/profile"
         element={
           <ProtectedRoute>
@@ -116,7 +125,6 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       />
-
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

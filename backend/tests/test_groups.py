@@ -175,3 +175,28 @@ def test_teacher_access_tests(client) -> None:
     )
 
     assert response.status_code == 403
+
+
+def test_teacher_can_assign_course_to_group(client) -> None:
+    _register(client, "teacher_assign@example.com", "teacher")
+    teacher_token = _login(client, "teacher_assign@example.com")
+
+    group = client.post(
+        "/groups/teacher",
+        json={"name": "4F"},
+        headers={"Authorization": f"Bearer {teacher_token}"},
+    ).json()
+    course = client.post(
+        "/courses",
+        json={"title": "Assigned Course", "status": "published"},
+        headers={"Authorization": f"Bearer {teacher_token}"},
+    ).json()
+
+    assigned = client.patch(
+        f"/groups/teacher/{group['id']}/assign-course",
+        json={"course_id": course["id"]},
+        headers={"Authorization": f"Bearer {teacher_token}"},
+    )
+    assert assigned.status_code == 200
+    assert assigned.json()["assigned_course_id"] == course["id"]
+    assert assigned.json()["assigned_course_title"] == "Assigned Course"

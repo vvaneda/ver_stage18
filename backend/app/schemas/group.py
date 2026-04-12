@@ -13,6 +13,9 @@ class TeacherGroupResponse(BaseModel):
     id: int
     name: str
     join_code: str
+    assigned_course_id: int | None = None
+    assigned_course_title: str | None = None
+    assigned_course_banner_url: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -35,3 +38,31 @@ class GroupWithMembersResponse(BaseModel):
 
 class StudentGroupInfoResponse(BaseModel):
     group: TeacherGroupResponse | None
+
+
+class GroupAssignCourseRequest(BaseModel):
+    course_id: int | None = Field(default=None, ge=1)
+
+
+class GroupStudentCourseProgressResponse(BaseModel):
+    course_id: int
+    course_title: str
+    progress_percent: int
+    completed_lessons_count: int
+    total_lessons_count: int
+
+
+class GroupStudentProgressResponse(BaseModel):
+    student_id: int
+    student_email: str
+    student_name: str | None
+    average_progress_percent: int
+    courses: list[GroupStudentCourseProgressResponse]
+
+
+class GroupProgressSummaryResponse(BaseModel):
+    group_id: int
+    group_name: str
+    students_count: int
+    group_average_progress_percent: int
+    students: list[GroupStudentProgressResponse]

@@ -30,7 +30,8 @@ function normalizeErrorDetail(detail: unknown): string {
 
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
-  if (!headers.has("Content-Type") && init?.body) {
+  const isFormDataBody = typeof FormData !== "undefined" && init?.body instanceof FormData;
+  if (!headers.has("Content-Type") && init?.body && !isFormDataBody) {
     headers.set("Content-Type", "application/json");
   }
 
@@ -52,4 +53,14 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
 
 export function getApiUrl(): string {
   return API_URL;
+}
+
+export function resolveApiAssetUrl(url: string | null | undefined): string | null {
+  if (!url) {
+    return null;
+  }
+  if (url.startsWith("http://") || url.startsWith("https://")) {
+    return url;
+  }
+  return `${API_URL}${url.startsWith("/") ? "" : "/"}${url}`;
 }
