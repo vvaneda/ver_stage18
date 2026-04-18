@@ -48,7 +48,15 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     throw new Error(detail);
   }
 
-  return (await response.json()) as T;
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  try {
+    return (await response.json()) as T;
+  } catch {
+    return undefined as T;
+  }
 }
 
 export function getApiUrl(): string {

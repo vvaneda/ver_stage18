@@ -76,6 +76,22 @@ describe("Role dashboards and join flow", () => {
     mockFetchByPath({
       "GET /auth/me": { id: 1, email: "s@example.com", role: "student" },
       "GET /groups/student": { group: null },
+      "GET /cabinet/student/progress": {
+        total_tasks: 0,
+        completed_tasks: 0,
+        progress_percent: 0,
+        level: 1,
+        total_xp: 0,
+        spent_xp: 0,
+        available_xp: 0,
+        effective_xp: 0,
+        current_level_xp: 0,
+        next_level_xp: 100,
+        tasks: [],
+        achievements: [],
+        motivational_message: "start",
+      },
+      "GET /achievements/student/new": { items: [] },
       "POST /groups/join": { id: 10, name: "4A", join_code: "A1B2C3D4" },
     });
 
@@ -196,7 +212,7 @@ describe("Role dashboards and join flow", () => {
     expect(await screen.findByRole("link", { name: "Создать курс" })).toBeInTheDocument();
   });
 
-  it("shows module and lesson management controls for teacher", async () => {
+  it("shows hierarchical teacher editor and switches form by selected node", async () => {
     localStorage.setItem("auth_token", "teacher-token");
     mockFetchByPath({
       "GET /auth/me": { id: 9, email: "teacher2@example.com", role: "teacher" },
@@ -239,9 +255,18 @@ describe("Role dashboards and join flow", () => {
     window.history.pushState({}, "", "/courses");
     render(<App />);
 
+    expect(await screen.findByText("Структура курса")).toBeInTheDocument();
+    expect(screen.getByText("Навигация")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Сохранить курс" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Удалить курс Teacher Course/i })).toBeInTheDocument();
+    expect(screen.getByText("Добавьте первый шаг.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Модуль: Module Manage/i }));
     expect(await screen.findByRole("button", { name: "Сохранить модуль" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Удалить модуль" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Сохранить урок" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Урок: Lesson Manage/i }));
+    expect(await screen.findByRole("button", { name: "Сохранить урок" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Удалить урок" })).toBeInTheDocument();
   });
 
@@ -490,7 +515,7 @@ describe("Role dashboards and join flow", () => {
     expect(await screen.findByTestId("scratch-editor-smoke")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Сохранить" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Загрузить" })).toBeInTheDocument();
-    expect(screen.getByText("Результат: Необходимо доработать")).toBeInTheDocument();
+    expect(screen.getByText("Результат: попробуй еще")).toBeInTheDocument();
     expect(screen.getByText("Комментарий: Добавь цикл и второй спрайт.")).toBeInTheDocument();
     expect(screen.getByText("Баллы: 65")).toBeInTheDocument();
   });

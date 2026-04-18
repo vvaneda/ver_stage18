@@ -11,6 +11,8 @@ import LoginPage from "./pages/LoginPage";
 import ProfilePage from "./pages/ProfilePage";
 import RegisterPage from "./pages/RegisterPage";
 import StudentDashboardPage from "./pages/StudentDashboardPage";
+import StudentShopPage from "./pages/StudentShopPage";
+import StudentAchievementsPage from "./pages/StudentAchievementsPage";
 import TeacherDashboardPage from "./pages/TeacherDashboardPage";
 import TeacherSubmissionsPage from "./pages/TeacherSubmissionsPage";
 
@@ -73,6 +75,22 @@ function AppRoutes() {
         element={
           <ProtectedRoute roles={["student"]}>
             <StudentDashboardPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/dashboard/student/achievements"
+        element={
+          <ProtectedRoute roles={["student"]}>
+            <StudentAchievementsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/dashboard/student/shop"
+        element={
+          <ProtectedRoute roles={["student"]}>
+            <StudentShopPage />
           </ProtectedRoute>
         }
       />

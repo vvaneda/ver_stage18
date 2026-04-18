@@ -29,6 +29,9 @@ export type StudentGamificationResponse = {
   progress_percent: number;
   level: number;
   total_xp: number;
+  spent_xp: number;
+  available_xp: number;
+  effective_xp: number;
   current_level_xp: number;
   next_level_xp: number;
   tasks: StudentTaskProgressItem[];

@@ -85,6 +85,21 @@ def test_teacher_can_create_lesson_steps(client) -> None:
     assert data[0]["block_type"] == "image"
 
 
+def test_teacher_can_upload_lesson_step_image_from_device(client) -> None:
+    _register(client, "teacher_upload_step_media@example.com", "teacher")
+    teacher_token = _login(client, "teacher_upload_step_media@example.com")
+    lesson_id = _create_published_lesson(client, teacher_token)
+
+    upload = client.post(
+        f"/lessons/{lesson_id}/steps/media",
+        headers={"Authorization": f"Bearer {teacher_token}"},
+        files={"file": ("cat.png", b"fakepngcontent", "image/png")},
+    )
+    assert upload.status_code == 200
+    payload = upload.json()
+    assert payload["url"].startswith("/media/lesson-media/")
+
+
 def test_student_sequential_navigation_and_completion(client) -> None:
     _register(client, "teacher_flow@example.com", "teacher")
     _register(client, "student_flow@example.com", "student")

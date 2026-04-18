@@ -1,0 +1,16 @@
+<svg width="320" height="320" viewBox="0 0 320 320" xmlns="http://www.w3.org/2000/svg">
+  <g fill="none" fill-rule="evenodd">
+    <ellipse cx="160" cy="195" rx="84" ry="74" fill="#FF9F29"/>
+    <polygon points="95,136 122,84 145,143" fill="#FF9F29"/>
+    <polygon points="225,136 198,84 175,143" fill="#FF9F29"/>
+    <polygon points="108,132 123,104 135,134" fill="#FFD7A3"/>
+    <polygon points="212,132 197,104 185,134" fill="#FFD7A3"/>
+    <ellipse cx="160" cy="215" rx="56" ry="44" fill="#FFD7A3"/>
+    <circle cx="133" cy="184" r="9" fill="#2F2A2A"/>
+    <circle cx="187" cy="184" r="9" fill="#2F2A2A"/>
+    <circle cx="160" cy="198" r="7" fill="#F97373"/>
+    <path d="M146 214c6 8 22 8 28 0" stroke="#2F2A2A" stroke-width="5" stroke-linecap="round"/>
+    <path d="M85 206h40M85 221h40" stroke="#B07A3E" stroke-width="4" stroke-linecap="round"/>
+    <path d="M195 206h40M195 221h40" stroke="#B07A3E" stroke-width="4" stroke-linecap="round"/>
+  </g>
+</svg>

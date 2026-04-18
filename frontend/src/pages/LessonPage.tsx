@@ -5,7 +5,7 @@ import RichTextEditor from "../components/RichTextEditor";
 import RoleLayout from "../components/RoleLayout";
 import ScratchStepEditor from "../components/ScratchStepEditor";
 import { useAuth } from "../context/AuthContext";
-import { apiFetch } from "../lib/api";
+import { apiFetch, resolveApiAssetUrl } from "../lib/api";
 import {
   SCRATCH_BLOCK_GROUPS,
   getScratchBlockLabel,
@@ -54,6 +54,10 @@ type StepPayload = {
   media_url: string | null;
   media_size: MediaSize;
   order: number;
+};
+
+type UploadedMediaResponse = {
+  url: string;
 };
 
 type QuizOptionPayload = {
@@ -154,6 +158,33 @@ function getEmbedVideoUrl(url: string): string | null {
   } catch {
     return null;
   }
+}
+
+function isMeaningfulRichText(content: string | null | undefined): boolean {
+  if (!content) {
+    return false;
+  }
+  const normalized = content
+    .replace(/<br\s*\/?>/gi, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/<[^>]*>/g, "")
+    .trim();
+  return normalized.length > 0;
+}
+
+async function uploadStepImage(
+  lessonId: number,
+  token: string,
+  file: File,
+): Promise<string> {
+  const form = new FormData();
+  form.append("file", file);
+  const response = await apiFetch<UploadedMediaResponse>(`/lessons/${lessonId}/steps/media`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
+  });
+  return response.url;
 }
 
 export default function LessonPage() {
@@ -532,6 +563,7 @@ function CreateStepForm({
   const [mediaUrl, setMediaUrl] = useState("");
   const [mediaSize, setMediaSize] = useState<MediaSize>("medium");
   const [order, setOrder] = useState(0);
+  const [uploadingStepMedia, setUploadingStepMedia] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const onSubmit = async (event: FormEvent) => {
@@ -657,6 +689,29 @@ function CreateStepForm({
         placeholder="URL медиа (опционально)"
         className="w-full rounded-lg border border-slate-300 px-3 py-2"
       />
+      <input
+        type="file"
+        accept="image/*"
+        onChange={async (event) => {
+          const file = event.target.files?.[0];
+          if (!file || !token) {
+            return;
+          }
+          setUploadingStepMedia(true);
+          setMessage(null);
+          try {
+            const url = await uploadStepImage(lessonId, token, file);
+            setMediaUrl(url);
+          } catch (error) {
+            setMessage(error instanceof Error ? error.message : "Ошибка загрузки изображения");
+          } finally {
+            setUploadingStepMedia(false);
+            event.currentTarget.value = "";
+          }
+        }}
+        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+      />
+      {uploadingStepMedia ? <p className="text-xs text-slate-500">Загрузка фото...</p> : null}
 
       <select
         value={mediaSize}
@@ -711,6 +766,7 @@ function EditStepForm({
   const [mediaUrl, setMediaUrl] = useState(step.media_url ?? "");
   const [mediaSize, setMediaSize] = useState<MediaSize>(step.media_size);
   const [order, setOrder] = useState(step.order);
+  const [uploadingStepMedia, setUploadingStepMedia] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -860,6 +916,29 @@ function EditStepForm({
         onChange={(event) => setMediaUrl(event.target.value)}
         className="w-full rounded-lg border border-slate-300 px-3 py-2"
       />
+      <input
+        type="file"
+        accept="image/*"
+        onChange={async (event) => {
+          const file = event.target.files?.[0];
+          if (!file || !token) {
+            return;
+          }
+          setUploadingStepMedia(true);
+          setMessage(null);
+          try {
+            const url = await uploadStepImage(lessonId, token, file);
+            setMediaUrl(url);
+          } catch (error) {
+            setMessage(error instanceof Error ? error.message : "Ошибка загрузки изображения");
+          } finally {
+            setUploadingStepMedia(false);
+            event.currentTarget.value = "";
+          }
+        }}
+        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+      />
+      {uploadingStepMedia ? <p className="text-xs text-slate-500">Загрузка фото...</p> : null}
 
       <select
         value={mediaSize}
@@ -1349,6 +1428,10 @@ function StudentLessonFlow({
     : null;
   const currentStepNumber = state.total_items === 0 ? 0 : state.current_step_index + 1;
   const quizGateBlocked = state.current_item_type === "quiz" && !!currentQuiz && !currentQuiz.passed;
+  const hasTextContent = isMeaningfulRichText(current?.content);
+  const mediaUrl = current?.media_url ? resolveApiAssetUrl(current.media_url) : null;
+  const showImage = !!current && !!mediaUrl && (current.block_type === "image" || current.block_type === "text");
+  const showVideo = !!current && current.block_type === "video" && !!mediaUrl;
 
   return (
     <div className="space-y-4">
@@ -1381,23 +1464,25 @@ function StudentLessonFlow({
         <article className="space-y-3 rounded-lg border border-slate-200 p-4">
           {current.title ? <h3 className="text-base font-semibold">{current.title}</h3> : null}
 
-          {current.block_type === "text" ? (
+          {current.block_type === "text" && hasTextContent ? (
             <div className="prose prose-slate max-w-none text-sm" dangerouslySetInnerHTML={{ __html: current.content }} />
-          ) : (
-            <div className="text-sm text-slate-800 whitespace-pre-wrap">{current.content}</div>
-          )}
+          ) : null}
 
-          {current.block_type === "image" && current.media_url ? (
+          {current.block_type !== "text" && current.block_type !== "image" && current.block_type !== "video" ? (
+            <div className="text-sm text-slate-800 whitespace-pre-wrap">{current.content}</div>
+          ) : null}
+
+          {showImage ? (
             <img
-              src={current.media_url}
+              src={mediaUrl as string}
               alt={current.title ?? "Изображение шага"}
               className={`w-full object-contain rounded-lg ${mediaClassBySize(current.media_size)}`}
             />
           ) : null}
 
-          {current.block_type === "video" && current.media_url ? (
+          {showVideo ? (
             (() => {
-              const embed = getEmbedVideoUrl(current.media_url);
+              const embed = getEmbedVideoUrl(mediaUrl as string);
               if (embed) {
                 return (
                   <iframe
@@ -1411,7 +1496,7 @@ function StudentLessonFlow({
               }
               return (
                 <video
-                  src={current.media_url}
+                  src={mediaUrl as string}
                   controls
                   preload="metadata"
                   className={`w-full rounded-lg ${mediaClassBySize(current.media_size)}`}

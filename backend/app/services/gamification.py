@@ -16,12 +16,12 @@ from app.models.course import (
 )
 from app.models.student_quiz_reward import StudentQuizReward
 from app.models.scratch_submission import ScratchSubmission, ScratchSubmissionResult, ScratchSubmissionStatus
+from app.models.shop import XpTransactionSource
 from app.models.student_task_reward import StudentTaskReward
 from app.models.user import User
+from app.services.xp_constants import MAX_LEVEL, xp_required_for_level, xp_spent_for_completed_levels
+from app.services.xp_wallet import record_earned_xp
 
-MAX_LEVEL = 10
-XP_PER_LEVEL = 100
-MAX_XP = XP_PER_LEVEL * MAX_LEVEL
 CONTENT_STEP_XP = 10
 QUIZ_STEP_XP = 20
 
@@ -39,23 +39,41 @@ def _clamp(value: int, low: int, high: int) -> int:
 
 
 def level_state_from_xp(total_xp: int) -> LevelState:
-    safe_xp = _clamp(int(total_xp), 0, MAX_XP)
-    level = min(MAX_LEVEL, safe_xp // XP_PER_LEVEL + 1)
+    safe_xp = max(0, int(total_xp))
+    level = 1
+    remaining = safe_xp
 
+    while level < MAX_LEVEL:
+        required = xp_required_for_level(level)
+        if remaining < required:
+            break
+        remaining -= required
+        level += 1
+
+    required_current = xp_required_for_level(level)
     if level >= MAX_LEVEL:
-        return LevelState(
-            level=MAX_LEVEL,
-            total_xp=safe_xp,
-            current_level_xp=XP_PER_LEVEL,
-            next_level_xp=XP_PER_LEVEL,
-        )
+        current = required_current
+    else:
+        current = _clamp(remaining, 0, required_current)
 
-    base = (level - 1) * XP_PER_LEVEL
     return LevelState(
         level=level,
         total_xp=safe_xp,
-        current_level_xp=safe_xp - base,
-        next_level_xp=XP_PER_LEVEL,
+        current_level_xp=current,
+        next_level_xp=required_current,
+    )
+
+
+def level_state_from_level_progress(level: int, current_xp: int) -> LevelState:
+    safe_level = _clamp(int(level or 1), 1, MAX_LEVEL)
+    required = xp_required_for_level(safe_level)
+    safe_current_xp = _clamp(int(current_xp or 0), 0, required)
+    total_xp_equivalent = xp_spent_for_completed_levels(safe_level) + safe_current_xp
+    return LevelState(
+        level=safe_level,
+        total_xp=total_xp_equivalent,
+        current_level_xp=safe_current_xp,
+        next_level_xp=required,
     )
 
 
@@ -145,8 +163,14 @@ def apply_submission_xp(
 
     user = db.get(User, submission.user_id)
     if user is not None:
-        user.xp_total = _clamp(int(user.xp_total or 0) + delta, 0, MAX_XP)
-        db.add(user)
+        record_earned_xp(
+            db=db,
+            user=user,
+            amount_xp=delta,
+            source=XpTransactionSource.SCRATCH,
+            description=f"Награда за Scratch-задание #{submission.task_id}",
+            idempotency_key=f"scratch_reward:user={submission.user_id}:task={submission.task_id}:target={target_xp}",
+        )
 
     db.add(reward)
     return delta
@@ -170,8 +194,14 @@ def apply_content_step_xp(db: Session, user_id: int, step_id: int) -> int:
     reward.xp_awarded = CONTENT_STEP_XP
     user = db.get(User, user_id)
     if user is not None:
-        user.xp_total = _clamp(int(user.xp_total or 0) + delta, 0, MAX_XP)
-        db.add(user)
+        record_earned_xp(
+            db=db,
+            user=user,
+            amount_xp=delta,
+            source=XpTransactionSource.CONTENT_STEP,
+            description=f"Награда за теорию/практику, шаг #{step_id}",
+            idempotency_key=f"content_step_reward:user={user_id}:step={step_id}:target={CONTENT_STEP_XP}",
+        )
     db.add(reward)
     return delta
 
@@ -194,8 +224,14 @@ def apply_quiz_xp(db: Session, user_id: int, quiz_id: int) -> int:
     reward.xp_awarded = QUIZ_STEP_XP
     user = db.get(User, user_id)
     if user is not None:
-        user.xp_total = _clamp(int(user.xp_total or 0) + delta, 0, MAX_XP)
-        db.add(user)
+        record_earned_xp(
+            db=db,
+            user=user,
+            amount_xp=delta,
+            source=XpTransactionSource.QUIZ,
+            description=f"Награда за квиз #{quiz_id}",
+            idempotency_key=f"quiz_reward:user={user_id}:quiz={quiz_id}:target={QUIZ_STEP_XP}",
+        )
     db.add(reward)
     return delta
 

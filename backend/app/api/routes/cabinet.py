@@ -13,18 +13,18 @@ from app.models.course import (
     LessonProgressStatus,
     LessonQuiz,
     LessonStep,
-    ScratchTaskType,
     StepBlockType,
     TaskProgress,
     TaskProgressStatus,
 )
 from app.models.group import Group
-from app.models.scratch_submission import ScratchSubmission, ScratchSubmissionResult, ScratchSubmissionStatus
+from app.models.scratch_submission import ScratchSubmission, ScratchSubmissionStatus
 from app.models.student_quiz_reward import StudentQuizReward
 from app.models.student_task_reward import StudentTaskReward
 from app.models.user import User, UserRole
 from app.schemas.gamification import StudentAchievement, StudentGamificationResponse, StudentTaskProgressItem
-from app.services.gamification import CONTENT_STEP_XP, QUIZ_STEP_XP, child_status_label, level_state_from_xp
+from app.services.gamification import CONTENT_STEP_XP, QUIZ_STEP_XP, child_status_label, level_state_from_level_progress
+from app.services.xp_wallet import wallet_for_user
 from app.services.progress import is_lesson_unlocked_for_student
 
 router = APIRouter(prefix="/cabinet", tags=["cabinet"])
@@ -32,36 +32,24 @@ router = APIRouter(prefix="/cabinet", tags=["cabinet"])
 
 def _locked_achievements() -> list[StudentAchievement]:
     preset = [
-        ("first_task", "first_task", 1, "Первое задание выполнено", "⭐", "Заверши любое задание в курсе.", 0, 1, "действий"),
-        ("task_steps_1", "task_steps", 1, "Шаг за шагом I", "🧩", "Заверши 3 задания.", 0, 3, "заданий"),
-        ("task_steps_2", "task_steps", 2, "Шаг за шагом II", "🧩", "Заверши 6 заданий.", 0, 6, "заданий"),
-        ("task_steps_3", "task_steps", 3, "Шаг за шагом III", "🧩", "Заверши 10 заданий.", 0, 10, "заданий"),
-        ("script_master_1", "script_master", 1, "Мастер скриптов I", "📜", "Заверши 2 Scratch-задания.", 0, 2, "scratch"),
-        ("script_master_2", "script_master", 2, "Мастер скриптов II", "📜", "Заверши 5 Scratch-заданий.", 0, 5, "scratch"),
-        ("script_master_3", "script_master", 3, "Мастер скриптов III", "📜", "Заверши 9 Scratch-заданий.", 0, 9, "scratch"),
-        ("explorer_1", "explorer", 1, "Исследователь I", "🧭", "Сделай 5 попыток в заданиях.", 0, 5, "попыток"),
-        ("explorer_2", "explorer", 2, "Исследователь II", "🧭", "Сделай 15 попыток в заданиях.", 0, 15, "попыток"),
-        ("explorer_3", "explorer", 3, "Исследователь III", "🧭", "Сделай 30 попыток в заданиях.", 0, 30, "попыток"),
-        ("loop_master_1", "loop_master", 1, "Мастер циклов I", "🔁", "Пройди 1 структурное задание с циклом.", 0, 1, "циклов"),
-        ("loop_master_2", "loop_master", 2, "Мастер циклов II", "🔁", "Пройди 3 структурных задания с циклом.", 0, 3, "циклов"),
-        ("loop_master_3", "loop_master", 3, "Мастер циклов III", "🔁", "Пройди 5 структурных заданий с циклом.", 0, 5, "циклов"),
-        ("creator_1", "creator", 1, "Творец I", "🎨", "Получи проверку 1 творческой работы.", 0, 1, "работ"),
-        ("creator_2", "creator", 2, "Творец II", "🎨", "Получи проверку 3 творческих работ.", 0, 3, "работ"),
-        ("creator_3", "creator", 3, "Творец III", "🎨", "Получи проверку 5 творческих работ.", 0, 5, "работ"),
-        ("idea_star_1", "idea_star", 1, "Звезда идей I", "💡", "Получи статус 'выполнено' в 1 творческой работе.", 0, 1, "работ"),
-        ("idea_star_2", "idea_star", 2, "Звезда идей II", "💡", "Получи статус 'выполнено' в 3 творческих работах.", 0, 3, "работ"),
-        ("idea_star_3", "idea_star", 3, "Звезда идей III", "💡", "Получи статус 'выполнено' в 5 творческих работах.", 0, 5, "работ"),
-        ("perfect_1", "perfect", 1, "Точная работа I", "🎯", "Получи 100 баллов за проверку 1 раз.", 0, 1, "раз"),
-        ("perfect_2", "perfect", 2, "Точная работа II", "🎯", "Получи 100 баллов за проверку 3 раза.", 0, 3, "раз"),
-        ("first_try_1", "first_try", 1, "С первого раза I", "⚡", "Пройди задание с первой попытки.", 0, 1, "раз"),
-        ("comeback_1", "comeback", 1, "Я не сдаюсь I", "🧠", "Пройди задание после нескольких попыток.", 0, 1, "раз"),
-        ("comeback_2", "comeback", 2, "Я не сдаюсь II", "🧠", "Пройди 3 задания после нескольких попыток.", 0, 3, "раз"),
-        ("xp_collector_1", "xp_collector", 1, "Собиратель XP I", "✨", "Набери 100 XP.", 0, 100, "xp"),
-        ("xp_collector_2", "xp_collector", 2, "Собиратель XP II", "✨", "Набери 300 XP.", 0, 300, "xp"),
-        ("xp_collector_3", "xp_collector", 3, "Собиратель XP III", "✨", "Набери 600 XP.", 0, 600, "xp"),
-        ("level_1", "level", 1, "Юный программист I", "🚀", "Достигни 2 уровня.", 0, 2, "уровня"),
-        ("level_2", "level", 2, "Юный программист II", "🚀", "Достигни 5 уровня.", 0, 5, "уровня"),
-        ("level_3", "level", 3, "Юный программист III", "🚀", "Достигни 8 уровня.", 0, 8, "уровня"),
+        ("growth_tasks_1", "growth_tasks", 1, "Я прокачиваюсь: практика I", "🧩", "Заверши 5 учебных заданий.", 0, 5, "заданий"),
+        ("growth_tasks_2", "growth_tasks", 2, "Я прокачиваюсь: практика II", "🧩", "Заверши 15 учебных заданий.", 0, 15, "заданий"),
+        ("growth_tasks_3", "growth_tasks", 3, "Я прокачиваюсь: практика III", "🧩", "Заверши 30 учебных заданий.", 0, 30, "заданий"),
+        ("growth_quiz_1", "growth_quiz", 1, "Я прокачиваюсь: квизы I", "🧠", "Реши 5 квизов правильно.", 0, 5, "квизов"),
+        ("growth_quiz_2", "growth_quiz", 2, "Я прокачиваюсь: квизы II", "🧠", "Реши 15 квизов правильно.", 0, 15, "квизов"),
+        ("growth_quiz_3", "growth_quiz", 3, "Я прокачиваюсь: квизы III", "🧠", "Реши 30 квизов правильно.", 0, 30, "квизов"),
+        ("growth_scratch_1", "growth_scratch", 1, "Я прокачиваюсь: Scratch I", "🎮", "Успешно выполни 3 Scratch-задания.", 0, 3, "scratch"),
+        ("growth_scratch_2", "growth_scratch", 2, "Я прокачиваюсь: Scratch II", "🎮", "Успешно выполни 8 Scratch-заданий.", 0, 8, "scratch"),
+        ("growth_scratch_3", "growth_scratch", 3, "Я прокачиваюсь: Scratch III", "🎮", "Успешно выполни 15 Scratch-заданий.", 0, 15, "scratch"),
+        ("growth_attempts_1", "growth_attempts", 1, "Я прокачиваюсь: настойчивость I", "🛠", "Сделай 10 попыток в заданиях.", 0, 10, "попыток"),
+        ("growth_attempts_2", "growth_attempts", 2, "Я прокачиваюсь: настойчивость II", "🛠", "Сделай 25 попыток в заданиях.", 0, 25, "попыток"),
+        ("growth_attempts_3", "growth_attempts", 3, "Я прокачиваюсь: настойчивость III", "🛠", "Сделай 50 попыток в заданиях.", 0, 50, "попыток"),
+        ("growth_xp_1", "growth_xp", 1, "Я прокачиваюсь: XP I", "✨", "Набери 150 XP.", 0, 150, "xp"),
+        ("growth_xp_2", "growth_xp", 2, "Я прокачиваюсь: XP II", "✨", "Набери 400 XP.", 0, 400, "xp"),
+        ("growth_xp_3", "growth_xp", 3, "Я прокачиваюсь: XP III", "✨", "Набери 800 XP.", 0, 800, "xp"),
+        ("growth_streak_1", "growth_streak", 1, "Я прокачиваюсь: серия I", "🔥", "Собери лучшую серию 3 дня.", 0, 3, "дней"),
+        ("growth_streak_2", "growth_streak", 2, "Я прокачиваюсь: серия II", "🔥", "Собери лучшую серию 7 дней.", 0, 7, "дней"),
+        ("growth_streak_3", "growth_streak", 3, "Я прокачиваюсь: серия III", "🔥", "Собери лучшую серию 14 дней.", 0, 14, "дней"),
     ]
     return [
         StudentAchievement(
@@ -93,14 +81,18 @@ def student_progress(
     group = db.scalar(select(Group).where(Group.id == user.group_id)) if user.group_id else None
     assigned_course_id = group.assigned_course_id if group else None
 
-    level_state = level_state_from_xp(user.xp_total)
+    wallet = wallet_for_user(db, user)
+    level_state = level_state_from_level_progress(user.level, user.current_xp)
     if assigned_course_id is None:
         return StudentGamificationResponse(
             total_tasks=0,
             completed_tasks=0,
             progress_percent=0,
             level=level_state.level,
-            total_xp=level_state.total_xp,
+            total_xp=wallet.earned_xp,
+            spent_xp=wallet.spent_xp,
+            available_xp=wallet.available_xp,
+            effective_xp=wallet.effective_xp,
             current_level_xp=level_state.current_level_xp,
             next_level_xp=level_state.next_level_xp,
             tasks=[],
@@ -120,7 +112,10 @@ def student_progress(
             completed_tasks=0,
             progress_percent=0,
             level=level_state.level,
-            total_xp=level_state.total_xp,
+            total_xp=wallet.earned_xp,
+            spent_xp=wallet.spent_xp,
+            available_xp=wallet.available_xp,
+            effective_xp=wallet.effective_xp,
             current_level_xp=level_state.current_level_xp,
             next_level_xp=level_state.next_level_xp,
             tasks=[],
@@ -147,7 +142,10 @@ def student_progress(
             completed_tasks=0,
             progress_percent=0,
             level=level_state.level,
-            total_xp=level_state.total_xp,
+            total_xp=wallet.earned_xp,
+            spent_xp=wallet.spent_xp,
+            available_xp=wallet.available_xp,
+            effective_xp=wallet.effective_xp,
             current_level_xp=level_state.current_level_xp,
             next_level_xp=level_state.next_level_xp,
             tasks=[],
@@ -267,12 +265,7 @@ def student_progress(
     completed_tasks = 0
     total_course_units = 0
 
-    loop_master_count = 0
-    creative_checked_count = 0
-    creative_pass_count = 0
-    perfect_score_count = 0
-    first_try_pass_count = 0
-    retried_success_count = 0
+    passed_quizzes_count = 0
     scratch_completed_count = 0
 
     def should_show(status_value: str, lesson_id: int) -> bool:
@@ -296,29 +289,6 @@ def student_progress(
                 if status_label == "выполнено":
                     completed_tasks += 1
                     scratch_completed_count += 1
-                if latest is not None and latest.status == ScratchSubmissionStatus.CHECKED and latest.score == 100:
-                    perfect_score_count += 1
-                if step.scratch_task_type != ScratchTaskType.STRUCTURAL and latest is not None and latest.status == ScratchSubmissionStatus.CHECKED:
-                    creative_checked_count += 1
-                    if latest.result == ScratchSubmissionResult.PASS:
-                        creative_pass_count += 1
-                if (
-                    step.scratch_task_type == ScratchTaskType.STRUCTURAL
-                    and isinstance(step.scratch_rules, dict)
-                    and bool(step.scratch_rules.get("require_loop"))
-                    and latest is not None
-                    and latest.result == ScratchSubmissionResult.PASS
-                ):
-                    loop_master_count += 1
-                task_attempts = submissions_by_task.get(step.id, [])
-                non_draft_attempts = [item for item in task_attempts if item.status != ScratchSubmissionStatus.DRAFT]
-                if non_draft_attempts:
-                    oldest_non_draft = non_draft_attempts[-1]
-                    if oldest_non_draft.result == ScratchSubmissionResult.PASS:
-                        first_try_pass_count += 1
-                    latest_non_draft = non_draft_attempts[0]
-                    if len(non_draft_attempts) >= 2 and latest_non_draft.result == ScratchSubmissionResult.PASS:
-                        retried_success_count += 1
 
                 if should_show(status_label, lesson.id):
                     items.append(
@@ -362,6 +332,7 @@ def student_progress(
             reward = quiz_rewards.get(quiz.id)
             if is_completed:
                 completed_tasks += 1
+                passed_quizzes_count += 1
             status_label = "выполнено" if is_completed else "в процессе"
             if should_show(status_label, lesson.id):
                 items.append(
@@ -409,36 +380,32 @@ def student_progress(
             )
         )
 
-    add_achievement("first_task", "first_task", 1, "Первое задание выполнено", "⭐", "Заверши любое задание в курсе.", completed_tasks, 1, "действий", completed_tasks >= 1)
-    add_achievement("task_steps_1", "task_steps", 1, "Шаг за шагом I", "🧩", "Заверши 3 задания.", completed_tasks, 3, "заданий", completed_tasks >= 3)
-    add_achievement("task_steps_2", "task_steps", 2, "Шаг за шагом II", "🧩", "Заверши 6 заданий.", completed_tasks, 6, "заданий", completed_tasks >= 6)
-    add_achievement("task_steps_3", "task_steps", 3, "Шаг за шагом III", "🧩", "Заверши 10 заданий.", completed_tasks, 10, "заданий", completed_tasks >= 10)
-    add_achievement("script_master_1", "script_master", 1, "Мастер скриптов I", "📜", "Заверши 2 Scratch-задания.", scratch_completed_count, 2, "scratch", scratch_completed_count >= 2)
-    add_achievement("script_master_2", "script_master", 2, "Мастер скриптов II", "📜", "Заверши 5 Scratch-заданий.", scratch_completed_count, 5, "scratch", scratch_completed_count >= 5)
-    add_achievement("script_master_3", "script_master", 3, "Мастер скриптов III", "📜", "Заверши 9 Scratch-заданий.", scratch_completed_count, 9, "scratch", scratch_completed_count >= 9)
-    add_achievement("explorer_1", "explorer", 1, "Исследователь I", "🧭", "Сделай 5 попыток в заданиях.", total_attempts, 5, "попыток", total_attempts >= 5)
-    add_achievement("explorer_2", "explorer", 2, "Исследователь II", "🧭", "Сделай 15 попыток в заданиях.", total_attempts, 15, "попыток", total_attempts >= 15)
-    add_achievement("explorer_3", "explorer", 3, "Исследователь III", "🧭", "Сделай 30 попыток в заданиях.", total_attempts, 30, "попыток", total_attempts >= 30)
-    add_achievement("loop_master_1", "loop_master", 1, "Мастер циклов I", "🔁", "Пройди 1 структурное задание с циклом.", loop_master_count, 1, "циклов", loop_master_count >= 1)
-    add_achievement("loop_master_2", "loop_master", 2, "Мастер циклов II", "🔁", "Пройди 3 структурных задания с циклом.", loop_master_count, 3, "циклов", loop_master_count >= 3)
-    add_achievement("loop_master_3", "loop_master", 3, "Мастер циклов III", "🔁", "Пройди 5 структурных заданий с циклом.", loop_master_count, 5, "циклов", loop_master_count >= 5)
-    add_achievement("creator_1", "creator", 1, "Творец I", "🎨", "Получи проверку 1 творческой работы.", creative_checked_count, 1, "работ", creative_checked_count >= 1)
-    add_achievement("creator_2", "creator", 2, "Творец II", "🎨", "Получи проверку 3 творческих работ.", creative_checked_count, 3, "работ", creative_checked_count >= 3)
-    add_achievement("creator_3", "creator", 3, "Творец III", "🎨", "Получи проверку 5 творческих работ.", creative_checked_count, 5, "работ", creative_checked_count >= 5)
-    add_achievement("idea_star_1", "idea_star", 1, "Звезда идей I", "💡", "Получи статус 'выполнено' в 1 творческой работе.", creative_pass_count, 1, "работ", creative_pass_count >= 1)
-    add_achievement("idea_star_2", "idea_star", 2, "Звезда идей II", "💡", "Получи статус 'выполнено' в 3 творческих работах.", creative_pass_count, 3, "работ", creative_pass_count >= 3)
-    add_achievement("idea_star_3", "idea_star", 3, "Звезда идей III", "💡", "Получи статус 'выполнено' в 5 творческих работах.", creative_pass_count, 5, "работ", creative_pass_count >= 5)
-    add_achievement("perfect_1", "perfect", 1, "Точная работа I", "🎯", "Получи 100 баллов за проверку 1 раз.", perfect_score_count, 1, "раз", perfect_score_count >= 1)
-    add_achievement("perfect_2", "perfect", 2, "Точная работа II", "🎯", "Получи 100 баллов за проверку 3 раза.", perfect_score_count, 3, "раз", perfect_score_count >= 3)
-    add_achievement("first_try_1", "first_try", 1, "С первого раза I", "⚡", "Пройди задание с первой попытки.", first_try_pass_count, 1, "раз", first_try_pass_count >= 1)
-    add_achievement("comeback_1", "comeback", 1, "Я не сдаюсь I", "🧠", "Пройди задание после нескольких попыток.", retried_success_count, 1, "раз", retried_success_count >= 1)
-    add_achievement("comeback_2", "comeback", 2, "Я не сдаюсь II", "🧠", "Пройди 3 задания после нескольких попыток.", retried_success_count, 3, "раз", retried_success_count >= 3)
-    add_achievement("xp_collector_1", "xp_collector", 1, "Собиратель XP I", "✨", "Набери 100 XP.", level_state.total_xp, 100, "xp", level_state.total_xp >= 100)
-    add_achievement("xp_collector_2", "xp_collector", 2, "Собиратель XP II", "✨", "Набери 300 XP.", level_state.total_xp, 300, "xp", level_state.total_xp >= 300)
-    add_achievement("xp_collector_3", "xp_collector", 3, "Собиратель XP III", "✨", "Набери 600 XP.", level_state.total_xp, 600, "xp", level_state.total_xp >= 600)
-    add_achievement("level_1", "level", 1, "Юный программист I", "🚀", "Достигни 2 уровня.", level_state.level, 2, "уровня", level_state.level >= 2)
-    add_achievement("level_2", "level", 2, "Юный программист II", "🚀", "Достигни 5 уровня.", level_state.level, 5, "уровня", level_state.level >= 5)
-    add_achievement("level_3", "level", 3, "Юный программист III", "🚀", "Достигни 8 уровня.", level_state.level, 8, "уровня", level_state.level >= 8)
+    longest_streak_value = int(user.longest_streak or 0)
+
+    add_achievement("growth_tasks_1", "growth_tasks", 1, "Я прокачиваюсь: практика I", "🧩", "Заверши 5 учебных заданий.", completed_tasks, 5, "заданий", completed_tasks >= 5)
+    add_achievement("growth_tasks_2", "growth_tasks", 2, "Я прокачиваюсь: практика II", "🧩", "Заверши 15 учебных заданий.", completed_tasks, 15, "заданий", completed_tasks >= 15)
+    add_achievement("growth_tasks_3", "growth_tasks", 3, "Я прокачиваюсь: практика III", "🧩", "Заверши 30 учебных заданий.", completed_tasks, 30, "заданий", completed_tasks >= 30)
+
+    add_achievement("growth_quiz_1", "growth_quiz", 1, "Я прокачиваюсь: квизы I", "🧠", "Реши 5 квизов правильно.", passed_quizzes_count, 5, "квизов", passed_quizzes_count >= 5)
+    add_achievement("growth_quiz_2", "growth_quiz", 2, "Я прокачиваюсь: квизы II", "🧠", "Реши 15 квизов правильно.", passed_quizzes_count, 15, "квизов", passed_quizzes_count >= 15)
+    add_achievement("growth_quiz_3", "growth_quiz", 3, "Я прокачиваюсь: квизы III", "🧠", "Реши 30 квизов правильно.", passed_quizzes_count, 30, "квизов", passed_quizzes_count >= 30)
+
+    add_achievement("growth_scratch_1", "growth_scratch", 1, "Я прокачиваюсь: Scratch I", "🎮", "Успешно выполни 3 Scratch-задания.", scratch_completed_count, 3, "scratch", scratch_completed_count >= 3)
+    add_achievement("growth_scratch_2", "growth_scratch", 2, "Я прокачиваюсь: Scratch II", "🎮", "Успешно выполни 8 Scratch-заданий.", scratch_completed_count, 8, "scratch", scratch_completed_count >= 8)
+    add_achievement("growth_scratch_3", "growth_scratch", 3, "Я прокачиваюсь: Scratch III", "🎮", "Успешно выполни 15 Scratch-заданий.", scratch_completed_count, 15, "scratch", scratch_completed_count >= 15)
+
+    add_achievement("growth_attempts_1", "growth_attempts", 1, "Я прокачиваюсь: настойчивость I", "🛠", "Сделай 10 попыток в заданиях.", total_attempts, 10, "попыток", total_attempts >= 10)
+    add_achievement("growth_attempts_2", "growth_attempts", 2, "Я прокачиваюсь: настойчивость II", "🛠", "Сделай 25 попыток в заданиях.", total_attempts, 25, "попыток", total_attempts >= 25)
+    add_achievement("growth_attempts_3", "growth_attempts", 3, "Я прокачиваюсь: настойчивость III", "🛠", "Сделай 50 попыток в заданиях.", total_attempts, 50, "попыток", total_attempts >= 50)
+
+    earned_xp = wallet.earned_xp
+    add_achievement("growth_xp_1", "growth_xp", 1, "Я прокачиваюсь: XP I", "✨", "Набери 150 XP.", earned_xp, 150, "xp", earned_xp >= 150)
+    add_achievement("growth_xp_2", "growth_xp", 2, "Я прокачиваюсь: XP II", "✨", "Набери 400 XP.", earned_xp, 400, "xp", earned_xp >= 400)
+    add_achievement("growth_xp_3", "growth_xp", 3, "Я прокачиваюсь: XP III", "✨", "Набери 800 XP.", earned_xp, 800, "xp", earned_xp >= 800)
+
+    add_achievement("growth_streak_1", "growth_streak", 1, "Я прокачиваюсь: серия I", "🔥", "Собери лучшую серию 3 дня.", longest_streak_value, 3, "дней", longest_streak_value >= 3)
+    add_achievement("growth_streak_2", "growth_streak", 2, "Я прокачиваюсь: серия II", "🔥", "Собери лучшую серию 7 дней.", longest_streak_value, 7, "дней", longest_streak_value >= 7)
+    add_achievement("growth_streak_3", "growth_streak", 3, "Я прокачиваюсь: серия III", "🔥", "Собери лучшую серию 14 дней.", longest_streak_value, 14, "дней", longest_streak_value >= 14)
 
     if completed_tasks == 0:
         motivation = "Сделай первый шаг. У тебя точно получится!"
@@ -452,7 +419,10 @@ def student_progress(
         completed_tasks=completed_tasks,
         progress_percent=progress_percent,
         level=level_state.level,
-        total_xp=level_state.total_xp,
+        total_xp=wallet.earned_xp,
+        spent_xp=wallet.spent_xp,
+        available_xp=wallet.available_xp,
+        effective_xp=wallet.effective_xp,
         current_level_xp=level_state.current_level_xp,
         next_level_xp=level_state.next_level_xp,
         tasks=items,

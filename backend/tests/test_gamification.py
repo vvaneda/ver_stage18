@@ -187,6 +187,7 @@ def test_structural_xp_and_progress_bar(client) -> None:
     assert data["progress_percent"] == 100
     assert data["total_xp"] == 100
     assert data["level"] == 2
+    assert data["current_level_xp"] == 0
     assert data["tasks"][0]["status"] == "выполнено"
     assert data["tasks"][0]["xp_earned"] == 100
 
@@ -250,6 +251,7 @@ def test_creative_xp_after_teacher_review_with_delta_top_up(client) -> None:
     after_data = after_progress.json()
     assert after_data["total_xp"] == 100
     assert after_data["level"] == 2
+    assert after_data["current_level_xp"] == 0
     assert after_data["tasks"][0]["status"] == "выполнено"
     assert after_data["tasks"][0]["xp_earned"] == 100
 
@@ -316,6 +318,7 @@ def test_xp_for_text_step_and_quiz_and_total_progress(client) -> None:
     assert after_quiz.status_code == 200
     data_after_quiz = after_quiz.json()
     assert data_after_quiz["total_xp"] == 30
+    assert data_after_quiz["current_level_xp"] == 30
     assert data_after_quiz["progress_percent"] == 100
     assert data_after_quiz["completed_tasks"] == data_after_quiz["total_tasks"] == 2
 

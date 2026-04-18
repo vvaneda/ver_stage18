@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import RoleLayout from "../components/RoleLayout";
 import { useAuth } from "../context/AuthContext";
 import { apiFetch, resolveApiAssetUrl } from "../lib/api";
+import type { StudentAchievementsResponse, StudentBadgeItem, StudentStreakResponse } from "../types/achievements";
 import type { StudentGamificationResponse } from "../types/gamification";
 import type { StudentGroupInfo, TeacherGroup } from "../types/group";
 
@@ -15,6 +16,15 @@ function taskStatusClass(status: string): string {
   return "bg-slate-100 text-slate-700 border-slate-300";
 }
 
+function formatAwardedAt(value: string): string {
+  const date = new Date(value);
+  return date.toLocaleDateString("ru-RU", {
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+  });
+}
+
 export default function StudentDashboardPage() {
   const { token } = useAuth();
 
@@ -24,6 +34,8 @@ export default function StudentDashboardPage() {
   const [joining, setJoining] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [gamification, setGamification] = useState<StudentGamificationResponse | null>(null);
+  const [badges, setBadges] = useState<StudentBadgeItem[]>([]);
+  const [streak, setStreak] = useState<StudentStreakResponse | null>(null);
   const [showAllAchievements, setShowAllAchievements] = useState(false);
   const [selectedAchievement, setSelectedAchievement] = useState<{
     title: string;
@@ -47,9 +59,21 @@ export default function StudentDashboardPage() {
         headers: { Authorization: `Bearer ${token}` },
       }),
     ])
-      .then(([groupInfo, progress]) => {
+      .then(async ([groupInfo, progress]) => {
         setGroup(groupInfo.group);
         setGamification(progress);
+        if (groupInfo.group) {
+          const [achievements, streakData] = await Promise.all([
+            apiFetch<StudentAchievementsResponse>("/achievements/student", {
+              headers: { Authorization: `Bearer ${token}` },
+            }),
+            apiFetch<StudentStreakResponse>("/achievements/student/streak", {
+              headers: { Authorization: `Bearer ${token}` },
+            }),
+          ]);
+          setBadges(achievements.badges);
+          setStreak(streakData);
+        }
       })
       .finally(() => setLoading(false));
   }, [token]);
@@ -73,7 +97,17 @@ export default function StudentDashboardPage() {
       const progress = await apiFetch<StudentGamificationResponse>("/cabinet/student/progress", {
         headers: { Authorization: `Bearer ${token}` },
       });
+      const [achievements, streakData] = await Promise.all([
+        apiFetch<StudentAchievementsResponse>("/achievements/student", {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        apiFetch<StudentStreakResponse>("/achievements/student/streak", {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      ]);
       setGamification(progress);
+      setBadges(achievements.badges);
+      setStreak(streakData);
       setJoinCode("");
       setMessage("Вы успешно вступили в группу.");
     } catch (error) {
@@ -217,16 +251,56 @@ export default function StudentDashboardPage() {
                 <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-3">
                   <p className="text-xs uppercase tracking-wide text-indigo-700">Уровень</p>
                   <p className="text-2xl font-bold text-indigo-900">{gamification.level}</p>
+                  <p className="text-xs text-indigo-700">
+                    XP: {gamification.current_level_xp} / {gamification.next_level_xp}
+                  </p>
                 </div>
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
-                  <p className="text-xs uppercase tracking-wide text-amber-700">Очки XP</p>
-                  <p className="text-2xl font-bold text-amber-900">{gamification.total_xp}</p>
+                  <p className="text-xs uppercase tracking-wide text-amber-700">Доступные XP</p>
+                  <p className="text-2xl font-bold text-amber-900">{gamification.available_xp}</p>
                 </div>
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
                   <p className="text-xs uppercase tracking-wide text-emerald-700">Прогресс</p>
                   <p className="text-2xl font-bold text-emerald-900">{gamification.progress_percent}%</p>
                 </div>
               </div>
+
+              <section className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-xl border border-orange-200 bg-orange-50 p-3">
+                    <p className="text-xs uppercase tracking-wide text-orange-700">Текущая серия</p>
+                    <p className="text-2xl font-bold text-orange-900">{streak?.current_streak ?? 0}</p>
+                    <p className="text-xs text-orange-700">дней подряд</p>
+                  </div>
+                  <div className="rounded-xl border border-sky-200 bg-sky-50 p-3">
+                    <p className="text-xs uppercase tracking-wide text-sky-700">Лучшая серия</p>
+                    <p className="text-2xl font-bold text-sky-900">{streak?.longest_streak ?? 0}</p>
+                    <p className="text-xs text-sky-700">дней подряд</p>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-sm font-semibold text-slate-800">Полученные бейджи</p>
+                  {badges.length === 0 ? (
+                    <p className="text-sm text-slate-600">Пока нет бейджей. Выполни первое задание и возвращайся.</p>
+                  ) : (
+                    <ul className="grid gap-2 sm:grid-cols-2">
+                      {badges.map((badge) => (
+                        <li key={`${badge.code}-${badge.awarded_at}`} className="rounded-lg border border-emerald-200 bg-white p-3">
+                          <div className="flex items-start gap-3">
+                            <div className="text-2xl" aria-hidden="true">{badge.icon}</div>
+                            <div>
+                              <p className="font-medium text-slate-900">{badge.title}</p>
+                              <p className="text-xs text-slate-700">{badge.description}</p>
+                              <p className="text-xs text-slate-500">Получен: {formatAwardedAt(badge.awarded_at)}</p>
+                            </div>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </section>
 
               <div className="space-y-2">
                 <p className="text-sm font-medium text-slate-800">

@@ -10,6 +10,22 @@ function runCommand(command: string, value?: string) {
   document.execCommand(command, false, value);
 }
 
+const FONT_OPTIONS = [
+  { label: "Arial", value: "Arial, sans-serif" },
+  { label: "Verdana", value: "Verdana, sans-serif" },
+  { label: "Georgia", value: "Georgia, serif" },
+  { label: "Trebuchet MS", value: "'Trebuchet MS', sans-serif" },
+  { label: "Courier New", value: "'Courier New', monospace" },
+];
+
+const FONT_SIZE_OPTIONS = [
+  { label: "12", value: "2" },
+  { label: "14", value: "3" },
+  { label: "18", value: "4" },
+  { label: "24", value: "5" },
+  { label: "32", value: "6" },
+];
+
 export default function RichTextEditor({ value, onChange, placeholder }: RichTextEditorProps) {
   const editorRef = useRef<HTMLDivElement | null>(null);
 
@@ -45,6 +61,42 @@ export default function RichTextEditor({ value, onChange, placeholder }: RichTex
         <button type="button" onClick={() => runCommand("indent")} className="rounded border px-2 py-1 text-xs">Отступ +</button>
         <button type="button" onClick={() => runCommand("outdent")} className="rounded border px-2 py-1 text-xs">Отступ -</button>
         <button type="button" onClick={() => runCommand("formatBlock", "p")} className="rounded border px-2 py-1 text-xs">Абзац</button>
+        <select
+          aria-label="Шрифт"
+          defaultValue=""
+          onChange={(event) => {
+            if (event.target.value) {
+              runCommand("fontName", event.target.value);
+              event.currentTarget.value = "";
+            }
+          }}
+          className="rounded border px-2 py-1 text-xs"
+        >
+          <option value="">Шрифт</option>
+          {FONT_OPTIONS.map((font) => (
+            <option key={font.label} value={font.value}>
+              {font.label}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Размер шрифта"
+          defaultValue=""
+          onChange={(event) => {
+            if (event.target.value) {
+              runCommand("fontSize", event.target.value);
+              event.currentTarget.value = "";
+            }
+          }}
+          className="rounded border px-2 py-1 text-xs"
+        >
+          <option value="">Размер</option>
+          {FONT_SIZE_OPTIONS.map((size) => (
+            <option key={size.label} value={size.value}>
+              {size.label}px
+            </option>
+          ))}
+        </select>
       </div>
 
       <div

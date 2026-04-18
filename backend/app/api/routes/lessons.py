@@ -1,4 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+import os
+from pathlib import Path
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -49,9 +53,13 @@ from app.services.progress import (
     upsert_task_progress,
 )
 from app.services.gamification import apply_content_step_xp, apply_quiz_xp
+from app.services.achievements import AchievementEvent, process_user_achievement_event
 
 router = APIRouter(prefix="/lessons", tags=["lessons"])
 MAX_SCRATCH_STEPS_PER_LESSON = 10
+MEDIA_ROOT = Path(os.getenv("MEDIA_ROOT", "./uploads")).resolve()
+LESSON_UPLOAD_DIR = MEDIA_ROOT / "lesson-media"
+LESSON_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def _sorted_steps(steps: list[LessonStep]) -> list[LessonStep]:
@@ -426,6 +434,26 @@ def create_lesson_step(
     return LessonStepResponse.model_validate(step)
 
 
+@router.post("/{lesson_id}/steps/media")
+async def upload_lesson_step_media(
+    lesson_id: int,
+    teacher: User = Depends(require_roles(UserRole.TEACHER)),
+    db: Session = Depends(get_db),
+    file: UploadFile = File(...),
+) -> dict[str, str]:
+    _get_teacher_lesson_or_404(db, teacher, lesson_id)
+    content_type = (file.content_type or "").lower()
+    if not content_type.startswith("image/"):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Only image files are allowed")
+
+    suffix = Path(file.filename or "").suffix.lower() or ".bin"
+    filename = f"{uuid4().hex}{suffix}"
+    destination = LESSON_UPLOAD_DIR / filename
+    payload = await file.read()
+    destination.write_bytes(payload)
+    return {"url": f"/media/lesson-media/{filename}"}
+
+
 @router.get("/{lesson_id}/steps", response_model=list[LessonStepResponse])
 def list_lesson_steps(
     lesson_id: int,
@@ -701,6 +729,7 @@ def submit_lesson_quiz(
     )
 
     db.add(attempt)
+    was_completed = progress.status == LessonProgressStatus.COMPLETED
 
     steps = list(db.scalars(select(LessonStep).where(LessonStep.lesson_id == lesson_id)).all())
     total_steps = len(steps)
@@ -714,6 +743,11 @@ def submit_lesson_quiz(
     )
     if selected_option.is_correct:
         apply_quiz_xp(db, student.id, quiz.id)
+        process_user_achievement_event(
+            db=db,
+            user=student,
+            event=AchievementEvent.QUIZ_SUCCESS,
+        )
     db.flush()
     completed_tasks_count = _count_completed_tasks(db, lesson_id, student.id)
     quiz_passed = had_passed_before or selected_option.is_correct
@@ -724,6 +758,12 @@ def submit_lesson_quiz(
         total_quizzes=total_quizzes,
         completed_tasks_count=completed_tasks_count,
     )
+    if (not was_completed) and progress.status == LessonProgressStatus.COMPLETED:
+        process_user_achievement_event(
+            db=db,
+            user=student,
+            event=AchievementEvent.LESSON_COMPLETED,
+        )
 
     context = get_course_and_module_for_lesson(db, lesson_id)
     if context is not None:
@@ -857,6 +897,7 @@ def go_to_next_step(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Lesson is not started")
 
     progress.current_step_index = max(0, min(progress.current_step_index, max(0, total_items - 1)))
+    was_completed = progress.status == LessonProgressStatus.COMPLETED
     current_item = ordered_items[progress.current_step_index] if total_items > 0 else None
     step_by_id = {step.id: step for step in steps}
     if current_item is not None and current_item[0] == "quiz":
@@ -888,6 +929,13 @@ def go_to_next_step(
         progress.status = LessonProgressStatus.IN_PROGRESS
 
     _serialize_progress(progress, total_steps, total_quizzes, completed_tasks_count)
+    became_completed = (not was_completed) and progress.status == LessonProgressStatus.COMPLETED
+    if became_completed:
+        process_user_achievement_event(
+            db=db,
+            user=student,
+            event=AchievementEvent.LESSON_COMPLETED,
+        )
     context = get_course_and_module_for_lesson(db, lesson_id)
     if context is not None:
         course, _, _ = context

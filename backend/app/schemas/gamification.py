@@ -32,6 +32,9 @@ class StudentGamificationResponse(BaseModel):
     progress_percent: int
     level: int
     total_xp: int
+    spent_xp: int
+    available_xp: int
+    effective_xp: int
     current_level_xp: int
     next_level_xp: int
     tasks: list[StudentTaskProgressItem]

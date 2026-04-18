@@ -1,14 +1,18 @@
 from enum import Enum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, Enum as SqlEnum, ForeignKey, Integer, String, func
+from datetime import date
+
+from sqlalchemy import Date, DateTime, Enum as SqlEnum, ForeignKey, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 
 if TYPE_CHECKING:
+    from app.models.badge import UserBadge
     from app.models.course import Course, CourseProgress, LessonProgress, TaskProgress
     from app.models.group import Group
+    from app.models.shop import UserItem, XpTransaction
 
 
 class UserRole(str, Enum):
@@ -37,7 +41,12 @@ class User(Base):
     student_grade: Mapped[int | None] = mapped_column(Integer, nullable=True)
     teacher_subject: Mapped[str | None] = mapped_column(String(255), nullable=True)
     admin_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    level: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    current_xp: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     xp_total: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    current_streak: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    longest_streak: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    last_activity_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     group_id: Mapped[int | None] = mapped_column(
         ForeignKey("groups.id", ondelete="SET NULL"),
@@ -72,8 +81,23 @@ class User(Base):
         "CourseProgress",
         foreign_keys="CourseProgress.student_id",
     )
+    badges: Mapped[list["UserBadge"]] = relationship(
+        "UserBadge",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
     student_group: Mapped["Group | None"] = relationship(
         "Group",
         back_populates="students",
         foreign_keys=[group_id],
+    )
+    items: Mapped[list["UserItem"]] = relationship(
+        "UserItem",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    xp_transactions: Mapped[list["XpTransaction"]] = relationship(
+        "XpTransaction",
+        back_populates="user",
+        cascade="all, delete-orphan",
     )

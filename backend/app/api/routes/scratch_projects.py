@@ -16,6 +16,7 @@ from app.schemas.scratch import (
     ScratchValidationSummary,
 )
 from app.services.gamification import apply_submission_xp
+from app.services.achievements import AchievementEvent, process_user_achievement_event
 from app.services.progress import get_course_and_module_for_lesson, is_lesson_unlocked_for_student
 from app.services.scratch_validation import ScratchStructuralValidator, ScratchValidationRules
 from app.services.scratch_template import build_default_scratch_project
@@ -330,6 +331,12 @@ def check_structural_submission(
         task_type=step.scratch_task_type,
         attempt_number=attempt_number,
     )
+    if validation.passed:
+        process_user_achievement_event(
+            db=db,
+            user=student,
+            event=AchievementEvent.SCRATCH_SUCCESS,
+        )
     db.commit()
 
     return ScratchSubmissionResponse(

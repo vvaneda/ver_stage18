@@ -18,6 +18,7 @@ from app.schemas.scratch import (
     ScratchSubmissionTeacherListItem,
 )
 from app.services.gamification import apply_submission_xp
+from app.services.achievements import AchievementEvent, process_user_achievement_event
 
 router = APIRouter(prefix="/scratch-submissions", tags=["scratch-submissions"])
 
@@ -251,6 +252,12 @@ def review_submission(
         task_type=step.scratch_task_type,
         attempt_number=attempt_number,
     )
+    if payload.result == ScratchSubmissionResult.PASS:
+        process_user_achievement_event(
+            db=db,
+            user=student,
+            event=AchievementEvent.SCRATCH_SUCCESS,
+        )
     db.commit()
     db.refresh(submission)
 
