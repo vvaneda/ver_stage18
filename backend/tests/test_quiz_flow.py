@@ -112,6 +112,26 @@ def test_quiz_supports_up_to_ten_options(client) -> None:
     assert too_many.status_code == 422
 
 
+def test_quiz_requires_at_least_one_correct_option(client) -> None:
+    _register(client, "teacher_quiz_no_correct@example.com", "teacher")
+    teacher_token = _login(client, "teacher_quiz_no_correct@example.com")
+    lesson_id = _create_published_lesson(client, teacher_token)
+
+    response = client.post(
+        f"/lessons/{lesson_id}/quizzes",
+        json={
+            "question": "No correct option",
+            "order": 0,
+            "options": [
+                {"text": "A", "is_correct": False, "order": 0},
+                {"text": "B", "is_correct": False, "order": 1},
+            ],
+        },
+        headers={"Authorization": f"Bearer {teacher_token}"},
+    )
+    assert response.status_code == 422
+
+
 def test_quiz_wrong_and_correct_answers_are_checked(client) -> None:
     _register(client, "teacher_quiz_check@example.com", "teacher")
     _register(client, "student_quiz_check@example.com", "student")
@@ -214,3 +234,64 @@ def test_quiz_attempts_hints_and_progress_binding(client) -> None:
     assert completed.json()["status"] == "completed"
     assert completed.json()["completed_steps_count"] == 1
     assert completed.json()["completed_quizzes_count"] == 1
+
+
+def test_quiz_multiple_correct_answers_exact_set_matching(client) -> None:
+    _register(client, "teacher_quiz_multi@example.com", "teacher")
+    _register(client, "student_quiz_multi@example.com", "student")
+
+    teacher_token = _login(client, "teacher_quiz_multi@example.com")
+    student_token = _login(client, "student_quiz_multi@example.com")
+
+    lesson_id = _create_published_lesson(client, teacher_token)
+    client.post(
+        f"/lessons/{lesson_id}/steps",
+        json={"title": "S1", "block_type": "text", "content": "One", "order": 0},
+        headers={"Authorization": f"Bearer {teacher_token}"},
+    )
+
+    quiz_response = client.post(
+        f"/lessons/{lesson_id}/quizzes",
+        json={
+            "question": "Choose prime numbers",
+            "order": 0,
+            "options": [
+                {"text": "2", "is_correct": True, "order": 0},
+                {"text": "3", "is_correct": True, "order": 1},
+                {"text": "4", "is_correct": False, "order": 2},
+            ],
+        },
+        headers={"Authorization": f"Bearer {teacher_token}"},
+    )
+    assert quiz_response.status_code == 201
+    quiz = quiz_response.json()
+
+    correct_ids = [item["id"] for item in quiz["options"] if item["is_correct"]]
+    wrong_id = next(item["id"] for item in quiz["options"] if not item["is_correct"])
+
+    client.post(f"/lessons/{lesson_id}/start", headers={"Authorization": f"Bearer {student_token}"})
+    client.post(f"/lessons/{lesson_id}/next", headers={"Authorization": f"Bearer {student_token}"})
+
+    incomplete = client.post(
+        f"/lessons/{lesson_id}/quizzes/{quiz['id']}/submit",
+        json={"selected_option_ids": [correct_ids[0]]},
+        headers={"Authorization": f"Bearer {student_token}"},
+    )
+    assert incomplete.status_code == 200
+    assert incomplete.json()["correct"] is False
+
+    extra = client.post(
+        f"/lessons/{lesson_id}/quizzes/{quiz['id']}/submit",
+        json={"selected_option_ids": [*correct_ids, wrong_id]},
+        headers={"Authorization": f"Bearer {student_token}"},
+    )
+    assert extra.status_code == 200
+    assert extra.json()["correct"] is False
+
+    exact = client.post(
+        f"/lessons/{lesson_id}/quizzes/{quiz['id']}/submit",
+        json={"selected_option_ids": correct_ids},
+        headers={"Authorization": f"Bearer {student_token}"},
+    )
+    assert exact.status_code == 200
+    assert exact.json()["correct"] is True

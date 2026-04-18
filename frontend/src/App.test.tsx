@@ -250,6 +250,8 @@ describe("Role dashboards and join flow", () => {
           },
         ],
       },
+      "GET /lessons/801/steps": [],
+      "GET /lessons/801/quizzes/manage": [],
     });
 
     window.history.pushState({}, "", "/courses");
@@ -268,6 +270,21 @@ describe("Role dashboards and join flow", () => {
     fireEvent.click(screen.getByRole("button", { name: /Урок: Lesson Manage/i }));
     expect(await screen.findByRole("button", { name: "Сохранить урок" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Удалить урок" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Шаг" }));
+    expect(await screen.findByPlaceholderText("Заголовок шага")).toBeInTheDocument();
+    const stepTitleInput = screen.getByPlaceholderText("Заголовок шага");
+    const stepForm = stepTitleInput.closest("form");
+    if (!stepForm) {
+      throw new Error("Step form not found");
+    }
+    const stepType = stepForm.querySelector("select");
+    if (!stepType) {
+      throw new Error("Step type select not found");
+    }
+    fireEvent.change(stepType, { target: { value: "quiz" } });
+    expect(await screen.findByPlaceholderText("Текст вопроса")).toBeInTheDocument();
+    expect(screen.getByText(/\+ Добавить вариант/)).toBeInTheDocument();
   });
 
   it("shows locked next lesson for student progress flow", async () => {
@@ -758,16 +775,24 @@ describe("Role dashboards and join flow", () => {
               passed: phase === "completed",
               last_result: quizAttempts === 0 ? null : phase === "completed" ? "correct" : "incorrect",
               last_selected_option_id: quizAttempts === 0 ? null : phase === "completed" ? 101 : 100,
+              last_selected_option_ids: quizAttempts === 0 ? [] : [phase === "completed" ? 101 : 100],
               correct_option_id: phase === "completed" ? 101 : null,
+              correct_option_ids: [101],
             },
           ],
         } as Response;
       }
 
       if (method === "POST" && path === "/lessons/42/quizzes/10/submit") {
-        const body = JSON.parse(String(init?.body ?? "{}")) as { selected_option_id?: number };
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          selected_option_id?: number;
+          selected_option_ids?: number[];
+        };
         quizAttempts += 1;
-        if (body.selected_option_id === 101) {
+        const selectedIds = body.selected_option_ids ?? [];
+        const includesCorrect =
+          selectedIds.length > 0 ? selectedIds.length === 1 && selectedIds[0] === 101 : body.selected_option_id === 101;
+        if (includesCorrect) {
           phase = "completed";
           return {
             ok: true,
@@ -836,7 +861,7 @@ describe("Role dashboards and join flow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Следующий шаг" }));
     expect(await screen.findByText("2 + 2 = ?")).toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByRole("radio")[1]);
+    fireEvent.click(screen.getByRole("checkbox", { name: "4" }));
     fireEvent.click(screen.getByRole("button", { name: "Проверить ответ" }));
     expect(await screen.findByText(/Урок завершён/)).toBeInTheDocument();
   });

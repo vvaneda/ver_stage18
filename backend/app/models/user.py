@@ -11,7 +11,9 @@ from app.db.base import Base
 if TYPE_CHECKING:
     from app.models.badge import UserBadge
     from app.models.course import Course, CourseProgress, LessonProgress, TaskProgress
+    from app.models.engagement import EngagementEvent, EngagementSnapshot
     from app.models.group import Group
+    from app.models.leaderboard import LeaderboardEntry
     from app.models.shop import UserItem, XpTransaction
 
 
@@ -98,6 +100,21 @@ class User(Base):
     )
     xp_transactions: Mapped[list["XpTransaction"]] = relationship(
         "XpTransaction",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    engagement_events: Mapped[list["EngagementEvent"]] = relationship(
+        "EngagementEvent",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    engagement_snapshots: Mapped[list["EngagementSnapshot"]] = relationship(
+        "EngagementSnapshot",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    leaderboard_entries: Mapped[list["LeaderboardEntry"]] = relationship(
+        "LeaderboardEntry",
         back_populates="user",
         cascade="all, delete-orphan",
     )

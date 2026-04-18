@@ -1,1 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 720" fill="none"><rect width="720" height="720" fill="none"/><circle cx="288" cy="366" r="16" fill="#FCD34D"/><circle cx="322" cy="374" r="14" fill="#FCD34D"/><circle cx="356" cy="378" r="14" fill="#FCD34D"/><circle cx="390" cy="374" r="14" fill="#FCD34D"/><circle cx="424" cy="366" r="16" fill="#FCD34D"/><circle cx="356" cy="414" r="18" fill="#FACC15"/></svg>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="_Слой_1" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 320 320">
+  <!-- Generator: Adobe Illustrator 30.1.0, SVG Export Plug-In . SVG Version: 2.1.1 Build 136)  -->
+  <defs>
+    <style>
+      .st0 {
+        fill: none;
+      }
+
+      .st1 {
+        fill: #fff;
+        opacity: .5;
+      }
+
+      .st2 {
+        fill: #60a5fa;
+      }
+
+      .st3 {
+        fill: #4ba2f9;
+      }
+
+      .st4 {
+        fill: #16a34a;
+      }
+
+      .st5 {
+        fill: #64748b;
+      }
+    </style>
+  </defs>
+  <rect class="st0" width="320" height="320"/>
+  <path class="st2" d="M159.5,306.45"/>
+  <path class="st5" d="M211.67,303.76"/>
+  <path class="st5" d="M246.58,215.21"/>
+  <rect class="st0" x="-18.6" y="11.19" width="342.35" height="342.35"/>
+  <path class="st4" d="M93.62,311.11"/>
+  <path class="st4" d="M106.47,311.11"/>
+  <path class="st4" d="M88.48,312.72"/>
+  <circle class="st3" cx="119.86" cy="219.69" r="9.51"/>
+  <circle class="st3" cx="140.06" cy="224.45" r="8.32"/>
+  <circle class="st3" cx="160.27" cy="226.82" r="8.32"/>
+  <circle class="st3" cx="180.47" cy="224.45" r="8.32"/>
+  <circle class="st3" cx="200.67" cy="219.69" r="9.51"/>
+  <circle class="st3" cx="160.27" cy="248.21" r="10.7"/>
+  <circle class="st1" cx="161.43" cy="228.3" r="5.68"/>
+  <circle class="st1" cx="181.4" cy="225.66" r="5.68"/>
+  <circle class="st1" cx="201.86" cy="221.67" r="5.68"/>
+  <circle class="st1" cx="140.71" cy="225.66" r="5.68"/>
+  <circle class="st1" cx="121.33" cy="221.46" r="5.68"/>
+  <circle class="st1" cx="162.03" cy="250.53" r="5.68"/>
+</svg>

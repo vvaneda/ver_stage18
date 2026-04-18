@@ -17,6 +17,7 @@ from app.schemas.scratch import (
 )
 from app.services.gamification import apply_submission_xp
 from app.services.achievements import AchievementEvent, process_user_achievement_event
+from app.services.engagement_events import EngagementEventType, track_engagement_event
 from app.services.progress import get_course_and_module_for_lesson, is_lesson_unlocked_for_student
 from app.services.scratch_validation import ScratchStructuralValidator, ScratchValidationRules
 from app.services.scratch_template import build_default_scratch_project
@@ -71,6 +72,9 @@ def _create_submission(
     status_value: ScratchSubmissionStatus,
     result: ScratchSubmissionResult | None = None,
     feedback: str | None = None,
+    event_type: EngagementEventType | None = None,
+    group_id: int | None = None,
+    lesson_id: int | None = None,
 ) -> ScratchSubmission:
     submission = ScratchSubmission(
         user_id=user_id,
@@ -81,6 +85,17 @@ def _create_submission(
         feedback=feedback,
     )
     db.add(submission)
+    db.flush()
+    if event_type is not None:
+        track_engagement_event(
+            db,
+            user_id=user_id,
+            event_type=event_type,
+            group_id=group_id,
+            lesson_id=lesson_id,
+            step_id=task_id,
+            submission_id=submission.id,
+        )
     db.commit()
     db.refresh(submission)
     return submission
@@ -272,6 +287,9 @@ def save_submission_draft(
         task_id=step_id,
         project_json=payload.project_json,
         status_value=ScratchSubmissionStatus.DRAFT,
+        event_type=EngagementEventType.SCRATCH_DRAFT,
+        group_id=student.group_id,
+        lesson_id=lesson_id,
     )
     return _serialize_submission_with_attempt(db, submission)
 
@@ -323,6 +341,9 @@ def check_structural_submission(
         status_value=ScratchSubmissionStatus.CHECKED,
         result=ScratchSubmissionResult.PASS if validation.passed else ScratchSubmissionResult.FAIL,
         feedback=detailed_feedback,
+        event_type=EngagementEventType.SCRATCH_CHECK_PASS if validation.passed else EngagementEventType.SCRATCH_CHECK_FAIL,
+        group_id=student.group_id,
+        lesson_id=lesson_id,
     )
     attempt_number = _submission_attempt_number(db, submission)
     apply_submission_xp(
@@ -383,5 +404,8 @@ def submit_creative_submission(
         status_value=ScratchSubmissionStatus.SUBMITTED,
         result=ScratchSubmissionResult.NEEDS_REVIEW,
         feedback="Работа отправлена учителю и ожидает проверки.",
+        event_type=EngagementEventType.SCRATCH_SUBMITTED,
+        group_id=student.group_id,
+        lesson_id=lesson_id,
     )
     return _serialize_submission_with_attempt(db, submission)

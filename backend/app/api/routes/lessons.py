@@ -54,6 +54,7 @@ from app.services.progress import (
 )
 from app.services.gamification import apply_content_step_xp, apply_quiz_xp
 from app.services.achievements import AchievementEvent, process_user_achievement_event
+from app.services.engagement_events import EngagementEventType, track_engagement_event
 
 router = APIRouter(prefix="/lessons", tags=["lessons"])
 MAX_SCRATCH_STEPS_PER_LESSON = 10
@@ -221,6 +222,8 @@ def _build_learn_response(
             last_result=None,
             last_selected_option_id=None,
             correct_option_id=None,
+            last_selected_option_ids=[],
+            correct_option_ids=None,
         )
         if current_quiz_obj
         else None,
@@ -276,10 +279,10 @@ def _validate_quiz_options(options: list[LessonQuizOption] | list[dict]) -> None
         if is_correct:
             correct_count += 1
 
-    if correct_count != 1:
+    if correct_count < 1:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Quiz must contain exactly one correct option",
+            detail="Quiz must contain at least one correct option",
         )
 
 
@@ -647,6 +650,10 @@ def list_lesson_quizzes_for_student(
         quiz_attempts = attempts_by_quiz.get(quiz.id, [])
         last_attempt = quiz_attempts[-1] if quiz_attempts else None
         passed = any(item.is_correct for item in quiz_attempts)
+        correct_option_ids = [item.id for item in _sorted_options(list(quiz.options)) if item.is_correct]
+        last_selected_option_ids = (
+            [last_attempt.selected_option_id] if last_attempt and last_attempt.selected_option_id is not None else []
+        )
 
         response.append(
             LessonQuizStudentResponse(
@@ -661,12 +668,9 @@ def list_lesson_quizzes_for_student(
                 passed=passed,
                 last_result="correct" if last_attempt and last_attempt.is_correct else "incorrect" if last_attempt else None,
                 last_selected_option_id=last_attempt.selected_option_id if last_attempt else None,
-                correct_option_id=next(
-                    (option.id for option in _sorted_options(list(quiz.options)) if option.is_correct),
-                    None,
-                )
-                if passed
-                else None,
+                last_selected_option_ids=last_selected_option_ids,
+                correct_option_id=(correct_option_ids[0] if len(correct_option_ids) == 1 else None) if passed else None,
+                correct_option_ids=correct_option_ids if passed else None,
             )
         )
 
@@ -693,14 +697,20 @@ def submit_lesson_quiz(
     if progress is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Lesson is not started")
 
-    selected_option = db.scalar(
-        select(LessonQuizOption).where(
-            LessonQuizOption.id == payload.selected_option_id,
-            LessonQuizOption.quiz_id == quiz.id,
-        )
-    )
-    if selected_option is None:
+    selected_option_ids = [int(item) for item in payload.selected_option_ids if int(item) > 0]
+    if payload.selected_option_id is not None and payload.selected_option_id not in selected_option_ids:
+        selected_option_ids.append(payload.selected_option_id)
+    selected_option_ids = sorted(set(selected_option_ids))
+    if not selected_option_ids:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Select at least one option")
+
+    quiz_options = list(db.scalars(select(LessonQuizOption).where(LessonQuizOption.quiz_id == quiz.id)).all())
+    option_ids = {item.id for item in quiz_options}
+    if not set(selected_option_ids).issubset(option_ids):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Option does not belong to this quiz")
+
+    correct_option_ids = {item.id for item in quiz_options if item.is_correct}
+    is_correct_answer = set(selected_option_ids) == correct_option_ids
 
     attempts_count = db.scalar(
         select(func.count(LessonQuizAttempt.id)).where(
@@ -723,8 +733,8 @@ def submit_lesson_quiz(
         lesson_id=lesson_id,
         quiz_id=quiz.id,
         student_id=student.id,
-        selected_option_id=selected_option.id,
-        is_correct=selected_option.is_correct,
+        selected_option_id=selected_option_ids[0],
+        is_correct=is_correct_answer,
         attempt_number=attempt_number,
     )
 
@@ -739,9 +749,9 @@ def submit_lesson_quiz(
         student_id=student.id,
         lesson_id=lesson_id,
         quiz_id=quiz.id,
-        is_correct=selected_option.is_correct,
+        is_correct=is_correct_answer,
     )
-    if selected_option.is_correct:
+    if is_correct_answer:
         apply_quiz_xp(db, student.id, quiz.id)
         process_user_achievement_event(
             db=db,
@@ -750,7 +760,7 @@ def submit_lesson_quiz(
         )
     db.flush()
     completed_tasks_count = _count_completed_tasks(db, lesson_id, student.id)
-    quiz_passed = had_passed_before or selected_option.is_correct
+    quiz_passed = had_passed_before or is_correct_answer
 
     lesson_progress = _serialize_progress(
         progress=progress,
@@ -764,6 +774,13 @@ def submit_lesson_quiz(
             user=student,
             event=AchievementEvent.LESSON_COMPLETED,
         )
+        track_engagement_event(
+            db,
+            user_id=student.id,
+            event_type=EngagementEventType.LESSON_COMPLETED,
+            group_id=student.group_id,
+            lesson_id=lesson_id,
+        )
 
     context = get_course_and_module_for_lesson(db, lesson_id)
     if context is not None:
@@ -774,15 +791,48 @@ def submit_lesson_quiz(
     db.commit()
     db.refresh(progress)
 
-    hint = quiz.hint if (not selected_option.is_correct and attempt_number >= 2 and quiz.hint) else None
+    hint = quiz.hint if (not is_correct_answer and attempt_number >= 2 and quiz.hint) else None
+
+    track_engagement_event(
+        db,
+        user_id=student.id,
+        event_type=EngagementEventType.QUIZ_ATTEMPT,
+        group_id=student.group_id,
+        lesson_id=lesson_id,
+        quiz_id=quiz.id,
+        payload={
+            "is_correct": bool(is_correct_answer),
+            "attempt_number": attempt_number,
+            "selected_option_ids": selected_option_ids,
+        },
+    )
+    if is_correct_answer:
+        track_engagement_event(
+            db,
+            user_id=student.id,
+            event_type=EngagementEventType.QUIZ_PASSED,
+            group_id=student.group_id,
+            lesson_id=lesson_id,
+            quiz_id=quiz.id,
+        )
+    if hint is not None:
+        track_engagement_event(
+            db,
+            user_id=student.id,
+            event_type=EngagementEventType.HINT_USED,
+            group_id=student.group_id,
+            lesson_id=lesson_id,
+            quiz_id=quiz.id,
+            payload={"attempt_number": attempt_number},
+        )
 
     return LessonQuizSubmitResponse(
         quiz_id=quiz.id,
-        correct=selected_option.is_correct,
+        correct=is_correct_answer,
         attempt_number=attempt_number,
         attempts_count=attempt_number,
         passed=quiz_passed,
-        message="Верно!" if selected_option.is_correct else "Неверно, попробуйте ещё раз.",
+        message="Верно!" if is_correct_answer else "Неверно, попробуйте ещё раз.",
         hint=hint,
         lesson_progress=lesson_progress,
     )
@@ -920,9 +970,27 @@ def go_to_next_step(
         if current_step.block_type == StepBlockType.SCRATCH:
             if _is_scratch_step_passed(db, student.id, step_id):
                 progress.completed_steps_count = min(total_steps, progress.completed_steps_count + 1)
+                track_engagement_event(
+                    db,
+                    user_id=student.id,
+                    event_type=EngagementEventType.STEP_COMPLETED,
+                    group_id=student.group_id,
+                    lesson_id=lesson_id,
+                    step_id=step_id,
+                    payload={"block_type": StepBlockType.SCRATCH.value},
+                )
         else:
             progress.completed_steps_count = min(total_steps, progress.completed_steps_count + 1)
             apply_content_step_xp(db, student.id, step_id)
+            track_engagement_event(
+                db,
+                user_id=student.id,
+                event_type=EngagementEventType.STEP_COMPLETED,
+                group_id=student.group_id,
+                lesson_id=lesson_id,
+                step_id=step_id,
+                payload={"block_type": current_step.block_type.value},
+            )
 
     if progress.current_step_index < total_items - 1:
         progress.current_step_index += 1
@@ -935,6 +1003,13 @@ def go_to_next_step(
             db=db,
             user=student,
             event=AchievementEvent.LESSON_COMPLETED,
+        )
+        track_engagement_event(
+            db,
+            user_id=student.id,
+            event_type=EngagementEventType.LESSON_COMPLETED,
+            group_id=student.group_id,
+            lesson_id=lesson_id,
         )
     context = get_course_and_module_for_lesson(db, lesson_id)
     if context is not None:

@@ -22,6 +22,8 @@ from app.schemas.group import (
     TeacherGroupResponse,
 )
 from app.services.gamification import calculate_course_unit_progress
+from app.services.group_cleanup import clear_student_group_bound_data
+from app.services.leaderboard import recalculate_group_leaderboard
 
 router = APIRouter(prefix="/groups", tags=["groups"])
 
@@ -75,6 +77,55 @@ def get_teacher_groups(
 ) -> list[TeacherGroupResponse]:
     groups = db.scalars(select(Group).where(Group.teacher_id == teacher.id).order_by(Group.id.desc())).all()
     return [_serialize_teacher_group(group, db) for group in groups]
+
+
+@router.delete("/teacher/{group_id}")
+def delete_teacher_group(
+    group_id: int,
+    teacher: User = Depends(require_roles(UserRole.TEACHER)),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    group = db.scalar(select(Group).where(Group.id == group_id, Group.teacher_id == teacher.id))
+    if group is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
+
+    students = db.scalars(
+        select(User).where(User.group_id == group.id, User.role == UserRole.STUDENT).order_by(User.id.asc())
+    ).all()
+    for student in students:
+        clear_student_group_bound_data(db, student)
+
+    db.delete(group)
+    db.commit()
+    return {"detail": "Group deleted"}
+
+
+@router.delete("/teacher/{group_id}/students/{student_id}")
+def remove_student_from_group(
+    group_id: int,
+    student_id: int,
+    teacher: User = Depends(require_roles(UserRole.TEACHER)),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    group = db.scalar(select(Group).where(Group.id == group_id, Group.teacher_id == teacher.id))
+    if group is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
+
+    student = db.scalar(
+        select(User).where(
+            User.id == student_id,
+            User.role == UserRole.STUDENT,
+            User.group_id == group.id,
+        )
+    )
+    if student is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found in group")
+
+    clear_student_group_bound_data(db, student)
+    db.flush()
+    recalculate_group_leaderboard(db, group.id)
+    db.commit()
+    return {"detail": "Student removed from group"}
 
 
 @router.patch("/teacher/{group_id}/assign-course", response_model=TeacherGroupResponse)

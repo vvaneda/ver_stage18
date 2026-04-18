@@ -389,6 +389,82 @@ def test_shop_wear_flow_and_background_and_home_decor(client) -> None:
     assert body["shoes"]["item_id"] == shoes
 
 
+def test_student_can_view_groupmate_avatar_appearance_only_within_group(client) -> None:
+    _register(client, "teacher_avatar_view@example.com", "teacher")
+    _register(client, "student_avatar_req@example.com", "student")
+    _register(client, "student_avatar_target@example.com", "student")
+    _register(client, "student_avatar_other@example.com", "student")
+
+    teacher_token = _login(client, "teacher_avatar_view@example.com")
+    requester_token = _login(client, "student_avatar_req@example.com")
+    target_token = _login(client, "student_avatar_target@example.com")
+    other_token = _login(client, "student_avatar_other@example.com")
+
+    group_a = client.post(
+        "/groups/teacher",
+        json={"name": "A"},
+        headers={"Authorization": f"Bearer {teacher_token}"},
+    ).json()
+    group_b = client.post(
+        "/groups/teacher",
+        json={"name": "B"},
+        headers={"Authorization": f"Bearer {teacher_token}"},
+    ).json()
+
+    assert client.post(
+        "/groups/join",
+        json={"join_code": group_a["join_code"]},
+        headers={"Authorization": f"Bearer {requester_token}"},
+    ).status_code == 200
+    target_join = client.post(
+        "/groups/join",
+        json={"join_code": group_a["join_code"]},
+        headers={"Authorization": f"Bearer {target_token}"},
+    )
+    assert target_join.status_code == 200
+    other_join = client.post(
+        "/groups/join",
+        json={"join_code": group_b["join_code"]},
+        headers={"Authorization": f"Bearer {other_token}"},
+    )
+    assert other_join.status_code == 200
+
+    _grant_direct_xp(client, "student_avatar_target@example.com", 100)
+    items_resp = client.get("/shop/items", headers={"Authorization": f"Bearer {target_token}"})
+    assert items_resp.status_code == 200
+    hat_id = _find_item_id(items_resp.json()["items"], "hat_starter_cap")
+    assert client.post(
+        "/shop/purchase",
+        json={"item_id": hat_id},
+        headers={"Authorization": f"Bearer {target_token}"},
+    ).status_code == 200
+    assert client.post(
+        "/shop/equip",
+        json={"item_id": hat_id},
+        headers={"Authorization": f"Bearer {target_token}"},
+    ).status_code == 200
+
+    session, generator = _session_for_test_client(client)
+    target_user = session.scalar(select(User).where(User.email == "student_avatar_target@example.com"))
+    other_user = session.scalar(select(User).where(User.email == "student_avatar_other@example.com"))
+    assert target_user is not None
+    assert other_user is not None
+    session.close()
+    next(generator, None)
+
+    same_group = client.get(
+        f"/shop/appearance/students/{target_user.id}",
+        headers={"Authorization": f"Bearer {requester_token}"},
+    )
+    assert same_group.status_code == 200
+    assert same_group.json()["hat"] is not None
+
+    other_group = client.get(
+        f"/shop/appearance/students/{other_user.id}",
+        headers={"Authorization": f"Bearer {requester_token}"},
+    )
+    assert other_group.status_code == 404
+
 def test_shop_regression_stage12_and_stage13_still_work_after_purchase(client) -> None:
     _register(client, "teacher_shop_regression@example.com", "teacher")
     _register(client, "student_shop_regression@example.com", "student")

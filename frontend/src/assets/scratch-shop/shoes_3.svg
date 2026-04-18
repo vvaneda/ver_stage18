@@ -1,1 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 720" fill="none"><rect width="720" height="720" fill="none"/><rect x="218" y="540" width="124" height="56" rx="22" fill="#DC2626"/><rect x="378" y="540" width="124" height="56" rx="22" fill="#DC2626"/><circle cx="246" cy="616" r="18" fill="#64748B"/><circle cx="286" cy="616" r="18" fill="#64748B"/><circle cx="406" cy="616" r="18" fill="#64748B"/><circle cx="446" cy="616" r="18" fill="#64748B"/></svg>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="_Слой_1" data-name="Слой_1" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 720 720">
+  <!-- Generator: Adobe Illustrator 30.1.0, SVG Export Plug-In . SVG Version: 2.1.1 Build 136)  -->
+  <defs>
+    <style>
+      .st0 {
+        fill: none;
+      }
+
+      .st1 {
+        fill: #dc2626;
+      }
+
+      .st2 {
+        fill: #64748b;
+      }
+    </style>
+  </defs>
+  <rect class="st0" width="720" height="720"/>
+  <rect class="st1" x="239.58" y="612.23" width="124" height="56" rx="22" ry="22"/>
+  <rect class="st1" x="378.3" y="612.23" width="124" height="56" rx="22" ry="22"/>
+  <circle class="st2" cx="267.58" cy="688.23" r="18"/>
+  <circle class="st2" cx="307.58" cy="688.23" r="18"/>
+  <circle class="st2" cx="479.48" cy="688.23" r="18"/>
+  <circle class="st2" cx="439.2" cy="688.28" r="18"/>
+</svg>

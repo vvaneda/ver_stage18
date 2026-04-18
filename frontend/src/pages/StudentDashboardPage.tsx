@@ -2,11 +2,14 @@ import { FormEvent, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import RoleLayout from "../components/RoleLayout";
+import ScratchAvatarPreview from "../components/ScratchAvatarPreview";
 import { useAuth } from "../context/AuthContext";
 import { apiFetch, resolveApiAssetUrl } from "../lib/api";
 import type { StudentAchievementsResponse, StudentBadgeItem, StudentStreakResponse } from "../types/achievements";
 import type { StudentGamificationResponse } from "../types/gamification";
 import type { StudentGroupInfo, TeacherGroup } from "../types/group";
+import type { StudentLeaderboard } from "../types/leaderboard";
+import type { AvatarAppearance } from "../types/shop";
 
 function taskStatusClass(status: string): string {
   if (status === "выполнено") return "bg-emerald-100 text-emerald-800 border-emerald-300";
@@ -36,6 +39,11 @@ export default function StudentDashboardPage() {
   const [gamification, setGamification] = useState<StudentGamificationResponse | null>(null);
   const [badges, setBadges] = useState<StudentBadgeItem[]>([]);
   const [streak, setStreak] = useState<StudentStreakResponse | null>(null);
+  const [leaderboard, setLeaderboard] = useState<StudentLeaderboard | null>(null);
+  const [previewStudent, setPreviewStudent] = useState<{ userId: number; nickname: string } | null>(null);
+  const [previewAppearance, setPreviewAppearance] = useState<AvatarAppearance | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [showAllAchievements, setShowAllAchievements] = useState(false);
   const [selectedAchievement, setSelectedAchievement] = useState<{
     title: string;
@@ -63,16 +71,22 @@ export default function StudentDashboardPage() {
         setGroup(groupInfo.group);
         setGamification(progress);
         if (groupInfo.group) {
-          const [achievements, streakData] = await Promise.all([
+          const [achievements, streakData, leaderboardData] = await Promise.all([
             apiFetch<StudentAchievementsResponse>("/achievements/student", {
               headers: { Authorization: `Bearer ${token}` },
             }),
             apiFetch<StudentStreakResponse>("/achievements/student/streak", {
               headers: { Authorization: `Bearer ${token}` },
             }),
+            apiFetch<StudentLeaderboard>("/leaderboards/student/me?top=5", {
+              headers: { Authorization: `Bearer ${token}` },
+            }),
           ]);
           setBadges(achievements.badges);
           setStreak(streakData);
+          setLeaderboard(leaderboardData);
+        } else {
+          setLeaderboard(null);
         }
       })
       .finally(() => setLoading(false));
@@ -97,17 +111,21 @@ export default function StudentDashboardPage() {
       const progress = await apiFetch<StudentGamificationResponse>("/cabinet/student/progress", {
         headers: { Authorization: `Bearer ${token}` },
       });
-      const [achievements, streakData] = await Promise.all([
+      const [achievements, streakData, leaderboardData] = await Promise.all([
         apiFetch<StudentAchievementsResponse>("/achievements/student", {
           headers: { Authorization: `Bearer ${token}` },
         }),
         apiFetch<StudentStreakResponse>("/achievements/student/streak", {
           headers: { Authorization: `Bearer ${token}` },
         }),
+        apiFetch<StudentLeaderboard>("/leaderboards/student/me?top=5", {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
       ]);
       setGamification(progress);
       setBadges(achievements.badges);
       setStreak(streakData);
+      setLeaderboard(leaderboardData);
       setJoinCode("");
       setMessage("Вы успешно вступили в группу.");
     } catch (error) {
@@ -115,6 +133,33 @@ export default function StudentDashboardPage() {
     } finally {
       setJoining(false);
     }
+  };
+
+  const onOpenParticipantPreview = async (userId: number, nickname: string) => {
+    if (!token) {
+      return;
+    }
+    setPreviewStudent({ userId, nickname });
+    setPreviewAppearance(null);
+    setPreviewError(null);
+    setPreviewLoading(true);
+    try {
+      const appearance = await apiFetch<AvatarAppearance>(`/shop/appearance/students/${userId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setPreviewAppearance(appearance);
+    } catch (error) {
+      setPreviewError(error instanceof Error ? error.message : "Не удалось загрузить внешний вид");
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const closeParticipantPreview = () => {
+    setPreviewStudent(null);
+    setPreviewAppearance(null);
+    setPreviewError(null);
+    setPreviewLoading(false);
   };
 
   return (
@@ -152,6 +197,58 @@ export default function StudentDashboardPage() {
           ) : (
             <p className="text-sm text-amber-700">Учитель пока не назначил курс вашей группе.</p>
           )}
+
+          <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+            <h2 className="text-base font-semibold">Твой рейтинг в группе</h2>
+            {!leaderboard || leaderboard.participants_count === 0 ? (
+              <p className="text-sm text-slate-600">
+                Рейтинг появится после первых учебных шагов в группе.
+              </p>
+            ) : (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-lg border border-sky-200 bg-sky-50 p-3">
+                    <p className="text-xs uppercase tracking-wide text-sky-700">Твоя позиция</p>
+                    <p className="text-2xl font-bold text-sky-900">
+                      {leaderboard.my_position ? `#${leaderboard.my_position.rank}` : "—"}
+                    </p>
+                    <p className="text-xs text-sky-700">{leaderboard.encouragement}</p>
+                  </div>
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3">
+                    <p className="text-xs uppercase tracking-wide text-emerald-700">Твой рейтинг-балл</p>
+                    <p className="text-2xl font-bold text-emerald-900">
+                      {leaderboard.my_position ? leaderboard.my_position.score.toFixed(3) : "0.000"}
+                    </p>
+                    <p className="text-xs text-emerald-700">Опора на XP, прогресс и регулярность.</p>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-sm font-medium text-slate-800">Топ группы</p>
+                  <ul className="space-y-1">
+                    {leaderboard.top.map((entry) => (
+                      <li key={entry.user_id} className="flex items-center justify-between rounded-lg border border-slate-100 px-3 py-2 text-sm">
+                        <div className="flex items-center gap-2">
+                          <span aria-hidden="true">{entry.avatar}</span>
+                          <button
+                            type="button"
+                            className="rounded px-1 py-0.5 text-left text-sky-700 underline-offset-2 hover:underline"
+                            onClick={() => void onOpenParticipantPreview(entry.user_id, entry.nickname)}
+                          >
+                            {entry.nickname}
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-3 text-xs text-slate-600">
+                          <span>#{entry.rank}</span>
+                          <span>{entry.score.toFixed(3)}</span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </>
+            )}
+          </section>
 
           {gamification ? (
             <section className="space-y-4 rounded-xl border border-slate-200 bg-gradient-to-b from-white to-slate-50 p-4">
@@ -464,6 +561,38 @@ export default function StudentDashboardPage() {
           {message ? <p className="text-sm text-slate-700">{message}</p> : null}
         </form>
       )}
+      {previewStudent ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+          onClick={closeParticipantPreview}
+        >
+          <div
+            className="w-full max-w-xl rounded-xl bg-white p-5 shadow-xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mb-2 flex items-center justify-between">
+              <p className="text-lg font-semibold">Котик участника: {previewStudent.nickname}</p>
+              <button
+                type="button"
+                onClick={closeParticipantPreview}
+                className="rounded-lg border border-slate-300 px-3 py-1 text-sm"
+              >
+                Закрыть
+              </button>
+            </div>
+            {previewLoading ? <p className="text-sm text-slate-600">Загрузка внешнего вида...</p> : null}
+            {!previewLoading && previewError ? <p className="text-sm text-rose-700">{previewError}</p> : null}
+            {!previewLoading && !previewError ? (
+              <div className="space-y-2">
+                <ScratchAvatarPreview appearance={previewAppearance} />
+                <p className="text-xs text-slate-500">
+                  Показан текущий внешний вид котика участника вашей группы.
+                </p>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
       {selectedAchievement ? (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"

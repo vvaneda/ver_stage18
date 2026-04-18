@@ -1,5 +1,40 @@
-<svg width="320" height="320" viewBox="0 0 320 320" xmlns="http://www.w3.org/2000/svg">
-  <path d="M142 187h36l-10 24h-16l-10-24z" fill="#DC2626"/>
-  <circle cx="160" cy="222" r="16" fill="#FBBF24"/>
-  <polygon points="160,213 163,219 170,220 164,225 166,232 160,228 154,232 156,225 150,220 157,219" fill="#92400E"/>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="_Слой_1" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 320 320">
+  <!-- Generator: Adobe Illustrator 30.1.0, SVG Export Plug-In . SVG Version: 2.1.1 Build 136)  -->
+  <defs>
+    <style>
+      .st0 {
+        fill: none;
+      }
+
+      .st1 {
+        fill: #dc2626;
+      }
+
+      .st2 {
+        fill: #92400e;
+      }
+
+      .st3 {
+        fill: #60a5fa;
+      }
+
+      .st4 {
+        fill: #fbbf24;
+        stroke: #d08729;
+        stroke-miterlimit: 10;
+      }
+
+      .st5 {
+        fill: #64748b;
+      }
+    </style>
+  </defs>
+  <rect class="st0" width="320" height="320"/>
+  <path class="st3" d="M159.5,306.45"/>
+  <path class="st5" d="M211.67,303.76"/>
+  <path class="st5" d="M246.58,215.21"/>
+  <path class="st1" d="M141.82,213.71c4.53,1.37,11.13,2.82,19.17,2.78,8.1-.04,14.74-1.57,19.28-2.99-3.59,8.92-7.18,17.83-10.77,26.75h-16c-3.89-8.85-7.78-17.7-11.68-26.54Z"/>
+  <circle class="st4" cx="161.49" cy="251.25" r="16"/>
+  <polygon class="st2" points="161.49 242.25 164.49 248.25 171.49 249.25 165.49 254.25 167.49 261.25 161.49 257.25 155.49 261.25 157.49 254.25 151.49 249.25 158.49 248.25 161.49 242.25"/>
 </svg>

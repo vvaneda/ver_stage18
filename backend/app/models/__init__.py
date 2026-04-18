@@ -19,6 +19,8 @@ from app.models.course import (
     TaskProgressStatus,
 )
 from app.models.group import Group
+from app.models.engagement import EngagementEvent, EngagementSnapshot
+from app.models.leaderboard import Leaderboard, LeaderboardEntry
 from app.models.scratch_project import ScratchProject
 from app.models.shop import Item, ItemCategory, UserItem, XpTransaction, XpTransactionSource, XpTransactionType
 from app.models.student_quiz_reward import StudentQuizReward
@@ -32,6 +34,10 @@ __all__ = [
     "Badge",
     "UserBadge",
     "Group",
+    "EngagementEvent",
+    "EngagementSnapshot",
+    "Leaderboard",
+    "LeaderboardEntry",
     "Course",
     "CourseProgress",
     "CourseProgressStatus",

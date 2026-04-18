@@ -372,7 +372,7 @@ export default function LessonPage() {
     }
   };
 
-  const onSubmitQuiz = async (quizId: number, selectedOptionId: number) => {
+  const onSubmitQuiz = async (quizId: number, selectedOptionIds: number[]) => {
     if (!authHeader || !parsedLessonId) {
       return;
     }
@@ -384,7 +384,7 @@ export default function LessonPage() {
       const result = await apiFetch<LessonQuizSubmitResult>(`/lessons/${parsedLessonId}/quizzes/${quizId}/submit`, {
         method: "POST",
         headers: authHeader,
-        body: JSON.stringify({ selected_option_id: selectedOptionId }),
+        body: JSON.stringify({ selected_option_ids: selectedOptionIds }),
       });
       await loadStudentState();
       await loadStudentQuizzes();
@@ -1010,8 +1010,8 @@ function CreateQuizForm({
     setOptions((prev) => prev.map((option, idx) => (idx === index ? { ...option, text } : option)));
   };
 
-  const setCorrectOption = (index: number) => {
-    setOptions((prev) => prev.map((option, idx) => ({ ...option, is_correct: idx === index })));
+  const toggleCorrectOption = (index: number) => {
+    setOptions((prev) => prev.map((option, idx) => (idx === index ? { ...option, is_correct: !option.is_correct } : option)));
   };
 
   const addOption = () => {
@@ -1049,6 +1049,10 @@ function CreateQuizForm({
       order,
       options: options.map((option, idx) => ({ ...option, order: idx })),
     };
+    if (!payload.options.some((option) => option.is_correct)) {
+      setMessage("Отметьте хотя бы один правильный вариант.");
+      return;
+    }
 
     setSaving(true);
     setMessage(null);
@@ -1107,9 +1111,9 @@ function CreateQuizForm({
         {options.map((option, index) => (
           <div key={`create-quiz-option-${index}`} className="flex items-center gap-2">
             <input
-              type="radio"
+              type="checkbox"
               checked={option.is_correct}
-              onChange={() => setCorrectOption(index)}
+              onChange={() => toggleCorrectOption(index)}
               aria-label={`Правильный вариант ${index + 1}`}
             />
             <input
@@ -1195,8 +1199,8 @@ function EditQuizForm({
     setOptions((prev) => prev.map((option, idx) => (idx === index ? { ...option, text } : option)));
   };
 
-  const setCorrectOption = (index: number) => {
-    setOptions((prev) => prev.map((option, idx) => ({ ...option, is_correct: idx === index })));
+  const toggleCorrectOption = (index: number) => {
+    setOptions((prev) => prev.map((option, idx) => (idx === index ? { ...option, is_correct: !option.is_correct } : option)));
   };
 
   const addOption = () => {
@@ -1229,6 +1233,11 @@ function EditQuizForm({
 
     setSaving(true);
     setMessage(null);
+    if (!options.some((option) => option.is_correct)) {
+      setSaving(false);
+      setMessage("Отметьте хотя бы один правильный вариант.");
+      return;
+    }
     try {
       await apiFetch(`/lessons/${lessonId}/quizzes/${quiz.id}`, {
         method: "PATCH",
@@ -1305,9 +1314,9 @@ function EditQuizForm({
         {options.map((option, index) => (
           <div key={`edit-quiz-option-${quiz.id}-${index}`} className="flex items-center gap-2">
             <input
-              type="radio"
+              type="checkbox"
               checked={option.is_correct}
-              onChange={() => setCorrectOption(index)}
+              onChange={() => toggleCorrectOption(index)}
               aria-label={`Правильный вариант ${index + 1}`}
             />
             <input
@@ -1415,7 +1424,7 @@ function StudentLessonFlow({
   onNext: () => Promise<void>;
   onGoTo: (index: number) => Promise<void>;
   quizzes: LessonQuizStudent[];
-  onSubmitQuiz: (quizId: number, selectedOptionId: number) => Promise<void>;
+  onSubmitQuiz: (quizId: number, selectedOptionIds: number[]) => Promise<void>;
 }) {
   if (!state) {
     return <p className="text-sm text-slate-700">Данные урока недоступны.</p>;
@@ -1525,7 +1534,7 @@ function StudentLessonFlow({
         <StudentQuizCard
           quiz={currentQuiz}
           saving={saving}
-          onSubmit={(optionId) => void onSubmitQuiz(currentQuiz.id, optionId)}
+          onSubmit={(optionIds) => void onSubmitQuiz(currentQuiz.id, optionIds)}
         />
       ) : null}
 
@@ -1574,14 +1583,18 @@ function StudentQuizCard({
 }: {
   quiz: LessonQuizStudent;
   saving: boolean;
-  onSubmit: (optionId: number) => void;
+  onSubmit: (optionIds: number[]) => void;
 }) {
-  const [selectedOptionId, setSelectedOptionId] = useState<number | null>(null);
+  const [selectedOptionIds, setSelectedOptionIds] = useState<number[]>([]);
   const [isHintOpen, setIsHintOpen] = useState(false);
+  const correctIds = quiz.correct_option_ids ?? (quiz.correct_option_id ? [quiz.correct_option_id] : []);
 
   useEffect(() => {
-    setSelectedOptionId(quiz.last_selected_option_id);
-  }, [quiz.id, quiz.attempts_count, quiz.last_result, quiz.last_selected_option_id]);
+    const remembered = (quiz.last_selected_option_ids ?? []).length > 0
+      ? (quiz.last_selected_option_ids ?? [])
+      : (quiz.last_selected_option_id ? [quiz.last_selected_option_id] : []);
+    setSelectedOptionIds(remembered);
+  }, [quiz.id, quiz.attempts_count, quiz.last_result, quiz.last_selected_option_id, quiz.last_selected_option_ids]);
 
   useEffect(() => {
     if (!quiz.hint || quiz.last_result !== "incorrect" || quiz.passed) {
@@ -1623,19 +1636,23 @@ function StudentQuizCard({
           <label
             key={option.id}
             className={`flex items-center gap-2 rounded-lg px-2 py-1 text-sm ${
-              quiz.passed && quiz.correct_option_id === option.id
+              quiz.passed && correctIds.includes(option.id)
                 ? "bg-emerald-100 text-emerald-900"
-                : quiz.last_selected_option_id === option.id
+                : selectedOptionIds.includes(option.id)
                   ? "bg-slate-100"
                   : ""
             }`}
           >
             <input
-              type="radio"
-              name={`quiz-${quiz.id}`}
-              checked={selectedOptionId === option.id}
+              type="checkbox"
+              name={`quiz-${quiz.id}-option-${option.id}`}
+              checked={selectedOptionIds.includes(option.id)}
               disabled={quiz.passed}
-              onChange={() => setSelectedOptionId(option.id)}
+              onChange={() =>
+                setSelectedOptionIds((prev) =>
+                  prev.includes(option.id) ? prev.filter((item) => item !== option.id) : [...prev, option.id]
+                )
+              }
             />
             <span>{option.text}</span>
           </label>
@@ -1644,10 +1661,10 @@ function StudentQuizCard({
       <div className="flex items-center gap-2">
         <button
           type="button"
-          disabled={saving || selectedOptionId === null || quiz.passed}
+          disabled={saving || selectedOptionIds.length === 0 || quiz.passed}
           onClick={() => {
-            if (selectedOptionId !== null) {
-              onSubmit(selectedOptionId);
+            if (selectedOptionIds.length > 0) {
+              onSubmit(selectedOptionIds);
             }
           }}
           className="rounded-lg bg-sky-600 px-3 py-2 text-sm font-semibold text-white disabled:bg-sky-400"

@@ -6,6 +6,7 @@ from app.api.deps import get_current_user
 from app.core.security import create_access_token, hash_password, verify_password
 from app.db.session import get_db
 from app.models.user import User
+from app.services.engagement_events import EngagementEventType, track_engagement_event
 from app.schemas.auth import (
     TokenResponse,
     UserLoginRequest,
@@ -46,6 +47,15 @@ def login(payload: UserLoginRequest, db: Session = Depends(get_db)) -> TokenResp
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
         )
+
+    track_engagement_event(
+        db,
+        user_id=user.id,
+        event_type=EngagementEventType.LOGIN,
+        group_id=user.group_id,
+    )
+    db.commit()
+    db.refresh(user)
 
     token = create_access_token(subject=str(user.id))
     return TokenResponse(

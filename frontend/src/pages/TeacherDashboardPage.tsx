@@ -1,10 +1,78 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 
 import RoleLayout from "../components/RoleLayout";
 import { useAuth } from "../context/AuthContext";
 import { apiFetch, resolveApiAssetUrl } from "../lib/api";
 import type { Course } from "../types/course";
+import type { GroupEngagementDashboard, StudentEngagementCard } from "../types/engagement";
 import type { GroupProgressSummary, GroupWithMembers, TeacherGroup } from "../types/group";
+import type { TeacherLeaderboard } from "../types/leaderboard";
+
+function categoryBadge(category: string): string {
+  if (category === "critical") {
+    return "bg-red-100 text-red-700";
+  }
+  if (category === "low") {
+    return "bg-orange-100 text-orange-700";
+  }
+  if (category === "moderate") {
+    return "bg-amber-100 text-amber-700";
+  }
+  if (category === "high") {
+    return "bg-emerald-100 text-emerald-700";
+  }
+  return "bg-green-100 text-green-700";
+}
+
+function categoryLabel(category: string): string {
+  if (category === "critical") {
+    return "Критически низкая";
+  }
+  if (category === "low") {
+    return "Низкая";
+  }
+  if (category === "moderate") {
+    return "Умеренная";
+  }
+  if (category === "high") {
+    return "Высокая";
+  }
+  return "Очень высокая";
+}
+
+function riskLabel(level: string): string {
+  if (level === "high") {
+    return "Высокий риск";
+  }
+  if (level === "medium") {
+    return "Есть риски";
+  }
+  return "Риск низкий";
+}
+
+function TrendSparkline({ values }: { values: number[] }) {
+  const points = useMemo(() => {
+    if (values.length === 0) {
+      return "";
+    }
+    if (values.length === 1) {
+      return `0,36 180,36`;
+    }
+    return values
+      .map((value, index) => {
+        const x = Math.round((index / (values.length - 1)) * 180);
+        const y = Math.round(72 - (Math.max(0, Math.min(100, value)) / 100) * 72);
+        return `${x},${y}`;
+      })
+      .join(" ");
+  }, [values]);
+
+  return (
+    <svg viewBox="0 0 180 72" className="h-20 w-full rounded border border-slate-200 bg-slate-50" role="img" aria-label="График динамики M_f">
+      <polyline points={points} fill="none" stroke="#0ea5e9" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
 
 export default function TeacherDashboardPage() {
   const { token } = useAuth();
@@ -14,8 +82,14 @@ export default function TeacherDashboardPage() {
   const [groupName, setGroupName] = useState("");
   const [selectedGroup, setSelectedGroup] = useState<GroupWithMembers | null>(null);
   const [groupProgress, setGroupProgress] = useState<GroupProgressSummary | null>(null);
+  const [groupLeaderboard, setGroupLeaderboard] = useState<TeacherLeaderboard | null>(null);
+  const [groupEngagement, setGroupEngagement] = useState<GroupEngagementDashboard | null>(null);
+  const [selectedStudentCard, setSelectedStudentCard] = useState<StudentEngagementCard | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [assigningGroupId, setAssigningGroupId] = useState<number | null>(null);
+  const [deletingGroupId, setDeletingGroupId] = useState<number | null>(null);
+  const [removingStudentId, setRemovingStudentId] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
   const [bannerModalCourseId, setBannerModalCourseId] = useState<number | null>(null);
   const [bannerUrlInput, setBannerUrlInput] = useState("");
@@ -82,16 +156,49 @@ export default function TeacherDashboardPage() {
       return;
     }
 
-    const [details, progress] = await Promise.all([
-      apiFetch<GroupWithMembers>(`/groups/teacher/${group.id}/members`, {
+    setAnalyticsLoading(true);
+    setSelectedStudentCard(null);
+    try {
+      const [details, progress, leaderboard, engagement] = await Promise.all([
+        apiFetch<GroupWithMembers>(`/groups/teacher/${group.id}/members`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        apiFetch<GroupProgressSummary>(`/groups/teacher/${group.id}/progress`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        apiFetch<TeacherLeaderboard>(`/leaderboards/groups/${group.id}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        apiFetch<GroupEngagementDashboard>(`/teacher-analytics/groups/${group.id}/engagement`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      ]);
+      setSelectedGroup(details);
+      setGroupProgress(progress);
+      setGroupLeaderboard(leaderboard);
+      setGroupEngagement(engagement);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Ошибка загрузки аналитики группы");
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  };
+
+  const onOpenStudentCard = async (groupId: number, studentId: number) => {
+    if (!token) {
+      return;
+    }
+    setAnalyticsLoading(true);
+    try {
+      const card = await apiFetch<StudentEngagementCard>(`/teacher-analytics/groups/${groupId}/students/${studentId}`, {
         headers: { Authorization: `Bearer ${token}` },
-      }),
-      apiFetch<GroupProgressSummary>(`/groups/teacher/${group.id}/progress`, {
-        headers: { Authorization: `Bearer ${token}` },
-      }),
-    ]);
-    setSelectedGroup(details);
-    setGroupProgress(progress);
+      });
+      setSelectedStudentCard(card);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Ошибка загрузки карточки ученика");
+    } finally {
+      setAnalyticsLoading(false);
+    }
   };
 
   const onAssignCourse = async (groupId: number, courseId: number | null) => {
@@ -118,6 +225,67 @@ export default function TeacherDashboardPage() {
       setMessage(error instanceof Error ? error.message : "Ошибка назначения курса");
     } finally {
       setAssigningGroupId(null);
+    }
+  };
+
+  const onDeleteGroup = async (groupId: number, groupName: string) => {
+    if (!token) {
+      return;
+    }
+    const confirmed = window.confirm(`Удалить группу "${groupName}"? Все ученики будут удалены из группы.`);
+    if (!confirmed) {
+      return;
+    }
+    setDeletingGroupId(groupId);
+    setMessage(null);
+    try {
+      await apiFetch<{ detail: string }>(`/groups/teacher/${groupId}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      await loadGroups();
+      if (selectedGroup?.id === groupId) {
+        setSelectedGroup(null);
+        setGroupProgress(null);
+        setGroupLeaderboard(null);
+        setGroupEngagement(null);
+        setSelectedStudentCard(null);
+      }
+      setMessage("Группа удалена.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Ошибка удаления группы");
+    } finally {
+      setDeletingGroupId(null);
+    }
+  };
+
+  const onRemoveStudent = async (groupId: number, studentId: number, studentName: string) => {
+    if (!token) {
+      return;
+    }
+    const confirmed = window.confirm(`Удалить ученика "${studentName}" из группы?`);
+    if (!confirmed) {
+      return;
+    }
+    setRemovingStudentId(studentId);
+    setMessage(null);
+    try {
+      await apiFetch<{ detail: string }>(`/groups/teacher/${groupId}/students/${studentId}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const groupMeta = groups.find((item) => item.id === groupId);
+      if (groupMeta) {
+        await onSelectGroup(groupMeta);
+      }
+      if (selectedStudentCard?.student_id === studentId) {
+        setSelectedStudentCard(null);
+      }
+      setMessage("Ученик удалён из группы.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Ошибка удаления ученика");
+    } finally {
+      setRemovingStudentId(null);
     }
   };
 
@@ -234,6 +402,14 @@ export default function TeacherDashboardPage() {
                         >
                           Состав
                         </button>
+                        <button
+                          type="button"
+                          disabled={deletingGroupId === group.id}
+                          onClick={() => void onDeleteGroup(group.id, group.name)}
+                          className="rounded-lg border border-rose-300 px-3 py-2 text-sm text-rose-700 disabled:opacity-60"
+                        >
+                          {deletingGroupId === group.id ? "Удаляем..." : "Удалить группу"}
+                        </button>
                       </div>
                     </div>
                   </li>
@@ -250,11 +426,67 @@ export default function TeacherDashboardPage() {
               ) : (
                 <ul className="space-y-1">
                   {selectedGroup.students.map((student) => (
-                    <li key={student.id} className="text-sm">
-                      {student.full_name ?? "Без имени"} ({student.email})
+                    <li key={student.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-100 px-2 py-1 text-sm">
+                      <span>
+                        {student.full_name ?? "Без имени"} ({student.email})
+                      </span>
+                      <button
+                        type="button"
+                        disabled={removingStudentId === student.id}
+                        onClick={() => void onRemoveStudent(selectedGroup.id, student.id, student.full_name ?? student.email)}
+                        className="rounded border border-rose-300 px-2 py-1 text-xs text-rose-700 disabled:opacity-60"
+                      >
+                        {removingStudentId === student.id ? "Удаляем..." : "Удалить из группы"}
+                      </button>
                     </li>
                   ))}
                 </ul>
+              )}
+            </section>
+          ) : null}
+
+          {groupLeaderboard ? (
+            <section className="space-y-3 rounded-lg border border-slate-200 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-base font-semibold">Рейтинг внутри группы</h3>
+                <p className="text-xs text-slate-600">
+                  Участников: {groupLeaderboard.participants_count}
+                </p>
+              </div>
+              {groupLeaderboard.entries.length === 0 ? (
+                <p className="text-sm text-slate-600">
+                  Рейтинг появится, когда ученики начнут выполнять задания.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="min-w-full border-collapse text-sm">
+                    <thead>
+                      <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
+                        <th className="px-2 py-2">Позиция</th>
+                        <th className="px-2 py-2">Ученик</th>
+                        <th className="px-2 py-2">Score</th>
+                        <th className="px-2 py-2">XP</th>
+                        <th className="px-2 py-2">Прогресс</th>
+                        <th className="px-2 py-2">Активность</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {groupLeaderboard.entries.map((entry) => (
+                        <tr key={`leaderboard-${entry.user_id}`} className="border-b border-slate-100">
+                          <td className="px-2 py-2 font-semibold">#{entry.rank}</td>
+                          <td className="px-2 py-2">
+                            <span className="mr-2" aria-hidden="true">{entry.avatar}</span>
+                            {entry.nickname}
+                          </td>
+                          <td className="px-2 py-2">{entry.score.toFixed(3)}</td>
+                          <td className="px-2 py-2">{(entry.xp_norm * 100).toFixed(0)}%</td>
+                          <td className="px-2 py-2">{(entry.progress_norm * 100).toFixed(0)}%</td>
+                          <td className="px-2 py-2">{(entry.activity_norm * 100).toFixed(0)}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </section>
           ) : null}
@@ -288,6 +520,160 @@ export default function TeacherDashboardPage() {
                   ))}
                 </ul>
               )}
+            </section>
+          ) : null}
+
+          {groupEngagement ? (
+            <section className="space-y-3 rounded-lg border border-slate-200 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-base font-semibold">Аналитика вовлеченности группы</h3>
+                <p className="text-xs text-slate-600">
+                  Средний M_f: <span className="font-semibold">{groupEngagement.average_m_f}</span> · Высокий риск: {groupEngagement.high_risk_students}
+                </p>
+              </div>
+
+              {analyticsLoading ? <p className="text-sm text-slate-600">Обновляем аналитику...</p> : null}
+
+              {groupEngagement.students.length === 0 ? (
+                <p className="text-sm text-slate-600">Для группы пока нет аналитических данных.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="min-w-full border-collapse text-sm">
+                    <thead>
+                      <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
+                        <th className="px-2 py-2">Ученик</th>
+                        <th className="px-2 py-2">Прогресс</th>
+                        <th className="px-2 py-2">M_f</th>
+                        <th className="px-2 py-2">Категория</th>
+                        <th className="px-2 py-2">Риск</th>
+                        <th className="px-2 py-2">Карточка</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {groupEngagement.students.map((student) => (
+                        <tr key={student.student_id} className="border-b border-slate-100">
+                          <td className="px-2 py-2">{student.student_name ?? student.student_email}</td>
+                          <td className="px-2 py-2">{student.progress_percent}%</td>
+                          <td className="px-2 py-2 font-semibold">{student.m_f.toFixed(2)}</td>
+                          <td className="px-2 py-2">
+                            <span className={`rounded px-2 py-1 text-xs font-medium ${categoryBadge(student.category)}`}>
+                              {categoryLabel(student.category)}
+                            </span>
+                          </td>
+                          <td className="px-2 py-2">{riskLabel(student.risk_level)}</td>
+                          <td className="px-2 py-2">
+                            <button
+                              type="button"
+                              className="rounded border border-slate-300 px-2 py-1 text-xs"
+                              onClick={() => void onOpenStudentCard(groupEngagement.group_id, student.student_id)}
+                            >
+                              Открыть
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          ) : null}
+
+          {selectedStudentCard ? (
+            <section className="space-y-3 rounded-lg border border-slate-200 p-3">
+              <h3 className="text-base font-semibold">Карточка ученика: {selectedStudentCard.student_name ?? selectedStudentCard.student_email}</h3>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div className="rounded border border-slate-100 p-3">
+                  <p className="text-sm">Прогресс: <span className="font-semibold">{selectedStudentCard.progress_percent}%</span></p>
+                  <p className="text-sm">M_f: <span className="font-semibold">{selectedStudentCard.m_f.toFixed(2)}</span></p>
+                  <p className="text-sm">M_lin: <span className="font-semibold">{(selectedStudentCard.m_lin * 100).toFixed(2)}</span></p>
+                  <p className="mt-1 text-sm">
+                    Категория:
+                    <span className={`ml-2 rounded px-2 py-1 text-xs font-medium ${categoryBadge(selectedStudentCard.category)}`}>
+                      {selectedStudentCard.category_label}
+                    </span>
+                  </p>
+                  <p className="mt-1 text-sm">Риск: {riskLabel(selectedStudentCard.risk_level)}</p>
+                </div>
+
+                <div className="rounded border border-slate-100 p-3">
+                  <p className="text-sm font-semibold">Компоненты M</p>
+                  <p className="text-sm">B: {(selectedStudentCard.components.b * 100).toFixed(1)}%</p>
+                  <p className="text-sm">C: {(selectedStudentCard.components.c * 100).toFixed(1)}%</p>
+                  <p className="text-sm">E: {(selectedStudentCard.components.e * 100).toFixed(1)}%</p>
+                  <p className="mt-1 text-xs text-slate-600">
+                    B1/B2/B3: {selectedStudentCard.components.b1.toFixed(2)} / {selectedStudentCard.components.b2.toFixed(2)} / {selectedStudentCard.components.b3.toFixed(2)}
+                  </p>
+                  <p className="text-xs text-slate-600">
+                    C1/C2/C3: {selectedStudentCard.components.c1.toFixed(2)} / {selectedStudentCard.components.c2.toFixed(2)} / {selectedStudentCard.components.c3.toFixed(2)}
+                  </p>
+                  <p className="text-xs text-slate-600">
+                    E1/E2/E3: {selectedStudentCard.components.e1.toFixed(2)} / {selectedStudentCard.components.e2.toFixed(2)} / {selectedStudentCard.components.e3.toFixed(2)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2 rounded border border-slate-100 p-3">
+                <p className="text-sm font-semibold">Динамика M_f</p>
+                <TrendSparkline values={selectedStudentCard.trend.map((point) => point.m_f)} />
+                <ul className="space-y-1 text-xs text-slate-600">
+                  {selectedStudentCard.trend.map((point) => (
+                    <li key={`${point.window_start}-${point.window_end}-${point.computed_at}`}>
+                      {point.window_start} - {point.window_end}: {point.m_f.toFixed(2)} ({categoryLabel(point.category)})
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="rounded border border-slate-100 p-3">
+                <p className="text-sm font-semibold">Индикаторы риска и интерпретация</p>
+                {selectedStudentCard.risk_flags.length === 0 ? (
+                  <p className="text-sm text-emerald-700">Явных риск-индикаторов не выявлено.</p>
+                ) : (
+                  <ul className="mt-1 space-y-1 text-sm text-orange-700">
+                    {selectedStudentCard.risk_flags.map((flag) => (
+                      <li key={flag}>• {flag}</li>
+                    ))}
+                  </ul>
+                )}
+                <ul className="mt-2 space-y-1 text-sm text-slate-700">
+                  {selectedStudentCard.interpretation.map((line) => (
+                    <li key={line}>• {line}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div className="rounded border border-slate-100 p-3">
+                  <p className="text-sm font-semibold">Последние Scratch submissions</p>
+                  {selectedStudentCard.recent_submissions.length === 0 ? (
+                    <p className="text-xs text-slate-500">Пока нет попыток.</p>
+                  ) : (
+                    <ul className="mt-1 space-y-1 text-xs text-slate-700">
+                      {selectedStudentCard.recent_submissions.map((item) => (
+                        <li key={item.submission_id}>
+                          #{item.submission_id}: lesson {item.lesson_id}, step {item.task_id}, {item.status}/{item.result ?? "-"}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="rounded border border-slate-100 p-3">
+                  <p className="text-sm font-semibold">Последние попытки квизов</p>
+                  {selectedStudentCard.recent_quiz_attempts.length === 0 ? (
+                    <p className="text-xs text-slate-500">Пока нет попыток.</p>
+                  ) : (
+                    <ul className="mt-1 space-y-1 text-xs text-slate-700">
+                      {selectedStudentCard.recent_quiz_attempts.map((item) => (
+                        <li key={item.attempt_id}>
+                          quiz {item.quiz_id}: попытка {item.attempt_number}, {item.is_correct ? "верно" : "ошибка"}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
             </section>
           ) : null}
         </div>

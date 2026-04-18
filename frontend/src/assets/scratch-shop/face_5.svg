@@ -1,1 +1,58 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 720" fill="none"><rect width="720" height="720" fill="none"/><rect x="244" y="296" width="92" height="62" rx="24" fill="#EF4444"/><rect x="382" y="296" width="92" height="62" rx="24" fill="#3B82F6"/><rect x="334" y="322" width="48" height="12" rx="6" fill="#22C55E"/><rect x="252" y="304" width="76" height="46" rx="20" fill="#FDE047" fill-opacity=".45"/><rect x="390" y="304" width="76" height="46" rx="20" fill="#A78BFA" fill-opacity=".45"/></svg>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="_Слой_1" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 320 320">
+  <!-- Generator: Adobe Illustrator 30.1.0, SVG Export Plug-In . SVG Version: 2.1.1 Build 136)  -->
+  <defs>
+    <style>
+      .st0, .st1, .st2 {
+        fill: none;
+      }
+
+      .st3 {
+        fill: #fd1d47;
+      }
+
+      .st3, .st4 {
+        fill-opacity: .45;
+        opacity: .5;
+      }
+
+      .st5 {
+        fill: #60a5fa;
+      }
+
+      .st1 {
+        stroke: #ef4444;
+      }
+
+      .st1, .st2 {
+        stroke-miterlimit: 10;
+        stroke-width: 5px;
+      }
+
+      .st4 {
+        fill: #4ba2f9;
+      }
+
+      .st6 {
+        fill: #22c55e;
+      }
+
+      .st2 {
+        stroke: #2a60ff;
+      }
+
+      .st7 {
+        fill: #64748b;
+      }
+    </style>
+  </defs>
+  <rect class="st0" width="320" height="320"/>
+  <path class="st5" d="M159.5,306.45"/>
+  <path class="st7" d="M211.67,303.76"/>
+  <path class="st7" d="M246.58,215.21"/>
+  <rect class="st1" x="115.26" y="157.61" width="35.97" height="23.98" rx="11.99" ry="11.99"/>
+  <rect class="st3" x="117.1" y="159.42" width="32.47" height="19.44" rx="8.9" ry="8.9"/>
+  <rect class="st2" x="167.74" y="157.55" width="35.97" height="23.98" rx="11.99" ry="11.99"/>
+  <rect class="st4" x="169.58" y="159.36" width="32.47" height="19.44" rx="8.9" ry="8.9"/>
+  <path class="st6" d="M152.79,167.67h14.08c1.3,0,2.35,1.04,2.35,2.32h0c0,1.28-1.05,2.32-2.35,2.32h-14.08c-1.3,0-2.35-1.04-2.35-2.32h0c0-1.28,1.05-2.32,2.35-2.32Z"/>
+</svg>

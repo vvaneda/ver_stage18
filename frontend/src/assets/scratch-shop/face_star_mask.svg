@@ -1,4 +1,30 @@
-<svg width="320" height="320" viewBox="0 0 320 320" xmlns="http://www.w3.org/2000/svg">
-  <path d="M102 179c17-20 34-30 58-30s41 10 58 30c-17 20-34 30-58 30s-41-10-58-30z" fill="#A855F7" opacity="0.78"/>
-  <circle cx="133" cy="179" r="7" fill="#312E81"/><circle cx="187" cy="179" r="7" fill="#312E81"/>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="_Слой_1" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 320 320">
+  <!-- Generator: Adobe Illustrator 30.1.0, SVG Export Plug-In . SVG Version: 2.1.1 Build 136)  -->
+  <defs>
+    <style>
+      .st0 {
+        fill: none;
+      }
+
+      .st1 {
+        fill: #a855f7;
+        isolation: isolate;
+        opacity: .78;
+      }
+
+      .st2 {
+        fill: #60a5fa;
+      }
+
+      .st3 {
+        fill: #64748b;
+      }
+    </style>
+  </defs>
+  <rect class="st0" width="320" height="320"/>
+  <path class="st2" d="M159.5,306.45"/>
+  <path class="st3" d="M211.67,303.76"/>
+  <path class="st3" d="M246.58,215.21"/>
+  <path class="st1" d="M102.14,164.15c17-20,34-30,58-30s41,10,58,30c-16.56,23.43-27.35,27.42-34.37,26.07-10.62-2.04-13.61-16.51-23.85-16.44-10.17.07-12.96,14.37-23.41,16.44-6.98,1.38-17.74-2.62-34.37-26.07Z"/>
 </svg>

@@ -104,7 +104,9 @@ export type LessonQuizStudent = {
   passed: boolean;
   last_result: "correct" | "incorrect" | null;
   last_selected_option_id: number | null;
+  last_selected_option_ids?: number[];
   correct_option_id: number | null;
+  correct_option_ids?: number[] | null;
 };
 
 export type LessonProgressPayload = {

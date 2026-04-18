@@ -52,6 +52,8 @@ def record_earned_xp(
     description: str,
     idempotency_key: str,
 ) -> tuple[XpTransaction, bool]:
+    from app.services.engagement_events import EngagementEventType, track_engagement_event
+
     existing = db.scalar(
         select(XpTransaction).where(
             XpTransaction.user_id == user.id,
@@ -92,6 +94,17 @@ def record_earned_xp(
         user.level = level
         user.current_xp = _clamp(current, 0, xp_required_for_level(level))
         db.add(user)
+        track_engagement_event(
+            db,
+            user_id=user.id,
+            event_type=EngagementEventType.REWARD_EARNED,
+            group_id=user.group_id,
+            payload={
+                "amount_xp": amount,
+                "source": source.value,
+                "description": description,
+            },
+        )
     return tx, True
 
 

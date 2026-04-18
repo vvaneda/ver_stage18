@@ -148,11 +148,14 @@ class LessonQuizStudentResponse(BaseModel):
     passed: bool
     last_result: str | None
     last_selected_option_id: int | None
+    last_selected_option_ids: list[int] = Field(default_factory=list)
     correct_option_id: int | None
+    correct_option_ids: list[int] | None = None
 
 
 class LessonQuizSubmitRequest(BaseModel):
-    selected_option_id: int
+    selected_option_id: int | None = None
+    selected_option_ids: list[int] = Field(default_factory=list, max_length=10)
 
 
 class LessonQuizSubmitResponse(BaseModel):

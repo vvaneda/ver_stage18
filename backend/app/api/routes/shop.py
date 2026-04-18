@@ -29,6 +29,7 @@ from app.services.shop import (
     toggle_item_wear,
     wallet_snapshot,
 )
+from app.services.engagement_events import EngagementEventType, track_engagement_event
 
 router = APIRouter(prefix="/shop", tags=["shop"])
 
@@ -104,6 +105,15 @@ def buy_item(
 
     db.refresh(student)
     item = db.get(Item, owned_item.item_id)
+    if purchased and item is not None:
+        track_engagement_event(
+            db,
+            user_id=student.id,
+            event_type=EngagementEventType.OPTIONAL_ACTIVITY,
+            group_id=student.group_id,
+            payload={"action": "shop_purchase", "item_id": item.id, "item_code": item.code},
+        )
+        db.commit()
     wallet = _wallet_response(db, student)
     return PurchaseItemResponse(
         purchased=purchased,
@@ -129,6 +139,14 @@ def set_wear_state(
     item = db.get(Item, owned.item_id)
     if item is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Предмет не найден")
+    track_engagement_event(
+        db,
+        user_id=student.id,
+        event_type=EngagementEventType.OPTIONAL_ACTIVITY,
+        group_id=student.group_id,
+        payload={"action": "equip_item", "item_id": item.id, "category": item.category.value},
+    )
+    db.commit()
     return EquipItemResponse(
         wallet=_wallet_response(db, student),
         equipped_item_id=item.id,
@@ -171,6 +189,38 @@ def get_appearance(
     db: Session = Depends(get_db),
 ) -> AvatarAppearanceResponse:
     appearance = avatar_appearance(db, student.id)
+    return AvatarAppearanceResponse(
+        base_asset_key=appearance.base_asset_key,
+        background=_to_avatar_layer(appearance.equipped.get(ItemCategory.BACKGROUND)),
+        home_decor=_to_avatar_layer(appearance.equipped.get(ItemCategory.HOME_DECOR)),
+        body_accessory=_to_avatar_layer(appearance.equipped.get(ItemCategory.BODY_ACCESSORY)),
+        neck_accessory=_to_avatar_layer(appearance.equipped.get(ItemCategory.NECK_ACCESSORY)),
+        face_accessory=_to_avatar_layer(appearance.equipped.get(ItemCategory.FACE_ACCESSORY)),
+        shoes=_to_avatar_layer(appearance.equipped.get(ItemCategory.SHOES)),
+        hat=_to_avatar_layer(appearance.equipped.get(ItemCategory.HAT)),
+    )
+
+
+@router.get("/appearance/students/{student_id}", response_model=AvatarAppearanceResponse)
+def get_group_student_appearance(
+    student_id: int,
+    student: User = Depends(require_roles(UserRole.STUDENT)),
+    db: Session = Depends(get_db),
+) -> AvatarAppearanceResponse:
+    if student.group_id is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Student is not in a group")
+
+    target = db.scalar(
+        select(User).where(
+            User.id == student_id,
+            User.role == UserRole.STUDENT,
+            User.group_id == student.group_id,
+        )
+    )
+    if target is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found in your group")
+
+    appearance = avatar_appearance(db, target.id)
     return AvatarAppearanceResponse(
         base_asset_key=appearance.base_asset_key,
         background=_to_avatar_layer(appearance.equipped.get(ItemCategory.BACKGROUND)),

@@ -1,1 +1,33 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 720" fill="none"><rect width="720" height="720" fill="none"/><rect x="226" y="506" width="106" height="112" rx="20" fill="#1D4ED8"/><rect x="388" y="506" width="106" height="112" rx="20" fill="#1D4ED8"/><rect x="212" y="596" width="134" height="22" rx="10" fill="#FDE047"/><rect x="374" y="596" width="134" height="22" rx="10" fill="#FDE047"/><circle cx="279" cy="548" r="10" fill="#FCD34D"/><circle cx="441" cy="548" r="10" fill="#FCD34D"/></svg>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="_Слой_1" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 320 320">
+  <!-- Generator: Adobe Illustrator 30.1.0, SVG Export Plug-In . SVG Version: 2.1.1 Build 136)  -->
+  <defs>
+    <style>
+      .st0 {
+        fill: none;
+      }
+
+      .st1 {
+        fill: #fde047;
+      }
+
+      .st2 {
+        fill: #1d4ed8;
+      }
+
+      .st3 {
+        fill: #fcd34d;
+      }
+    </style>
+  </defs>
+  <rect class="st0" width="320" height="320"/>
+  <g>
+    <rect class="st0" x=".98" y="33.14" width="318.66" height="318.66"/>
+    <rect class="st2" x="101" y="257.09" width="46.91" height="49.57" rx="20" ry="20"/>
+    <rect class="st2" x="172.7" y="257.09" width="46.91" height="49.57" rx="20" ry="20"/>
+    <rect class="st1" x="94.81" y="296.93" width="59.31" height="9.74" rx="4.87" ry="4.87"/>
+    <rect class="st1" x="166.5" y="296.93" width="59.31" height="9.74" rx="4.87" ry="4.87"/>
+    <circle class="st3" cx="124.46" cy="275.68" r="4.43"/>
+    <circle class="st3" cx="196.16" cy="275.68" r="4.43"/>
+  </g>
+</svg>

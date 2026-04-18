@@ -20,3 +20,4 @@ class Group(Base):
 
     teacher = relationship("User", back_populates="teacher_groups", foreign_keys=[teacher_id])
     students = relationship("User", back_populates="student_group", foreign_keys="User.group_id")
+    leaderboard = relationship("Leaderboard", back_populates="group", uselist=False, cascade="all, delete-orphan")
